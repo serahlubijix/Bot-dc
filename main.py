@@ -478,4 +478,32 @@ async def gambar(interaction: discord.Interaction, cari: str):
     except Exception as e:
         await interaction.followup.send(f"Gagal nyari gambar: {e}")
 
+KATA_KASAR = [
+    # Indo
+    "anjing", "bangsat", "goblok", "tolol", "kontol", "memek", "babi", "anjir", "bajingan", "idiot", "kampret", "setan", "brengsek", "sialan", "bego", "dongo",
+    # Inggris
+    "fuck", "shit", "bitch", "bastard", "dick", "pussy", "asshole", "damn", "crap", "whore", "slut", "motherfucker", "fucking", "bullshit", "dumbass", "stupid"
+]
+@bot.event
+async def on_message(message):
+    if message.author.bot:
+        return
+
+    # Cek kalo Mod / Admin, skip
+    if message.author.guild_permissions.manage_messages or message.author.guild_permissions.administrator:
+        await bot.process_commands(message)
+        return
+
+    isi = message.content.lower()
+    for kata in KATA_KASAR:
+        if kata in isi:
+            try:
+                await message.delete()
+                await message.author.timeout(discord.utils.utcnow() + timedelta(minutes=5), reason="Kata kasar")
+                await message.channel.send(f"⚠️ {message.author.mention} kena timeout 5 menit gara-gara ngomong kasar! Jaga mulut ya!")
+            except:
+                await message.channel.send(f"⚠️ {message.author.mention} ngomong kasar! Tapi gw ga bisa timeout, cek role gw!")
+            return
+
+    await bot.process_commands(message)
 bot.run(TOKEN)
