@@ -1,4 +1,4 @@
-import discord, random, time, json, os, requests, asyncio
+import discord, random, time, json, os, requests
 from discord.ext import commands, tasks
 from discord import app_commands
 from datetime import datetime, timedelta, date
@@ -27,9 +27,10 @@ def save():
 def U(uid):
     uid = str(uid)
     if uid not in DB["users"]:
-        DB["users"][uid] = {"coin":0,"xp":0,"level":1,"started":False,"modes":[],"lang":"id","mode":"energetik","last_daily":0,"last_weekly":0,"last_wheel":0,"last_kerja":0,"last_slot":0,"last_steal":0,"potion_until":0,"voted":False,"last_msg":0,"partner":None,"streak":0,"last_streak_day":"","pet":None,"pet_hunger":100,"pet_happy":100,"dating_char":None,"dating_start":"","dating_aff":20,"dating_last_day":0,"dating_done":False,"total_chat":0,"total_gacha_win":0,"total_meme":0}
+        DB["users"][uid] = {"coin":0,"xp":0,"level":1,"started":False,"modes":[],"lang":"id","mode":"energetik","last_daily":0,"last_weekly":0,"last_wheel":0,"last_kerja":0,"last_slot":0,"last_steal":0,"potion_until":0,"voted":False,"last_msg":0,"partner":None,"streak":0,"last_streak_day":"","pet":None,"pet_hunger":100,"pet_happy":100,"dating_char":None,"dating_start":"","dating_aff":0,"dating_aff_today":0,"dating_aff_date":"","dating_done":False,"total_chat":0,"total_gacha_win":0,"total_meme":0}
     u = DB["users"][uid]
-    for k,v in {"coin":0,"xp":0,"level":1,"started":False,"modes":[],"lang":"id","mode":"energetik","last_daily":0,"last_weekly":0,"last_wheel":0,"last_kerja":0,"last_slot":0,"last_steal":0,"potion_until":0,"voted":False,"last_msg":0,"partner":None,"streak":0,"last_streak_day":"","pet":None,"pet_hunger":100,"pet_happy":100,"dating_char":None,"dating_start":"","dating_aff":20,"dating_last_day":0,"dating_done":False,"total_chat":0,"total_gacha_win":0,"total_meme":0}.items():
+    defaults = {"coin":0,"xp":0,"level":1,"started":False,"modes":[],"lang":"id","mode":"energetik","last_daily":0,"last_weekly":0,"last_wheel":0,"last_kerja":0,"last_slot":0,"last_steal":0,"potion_until":0,"voted":False,"last_msg":0,"partner":None,"streak":0,"last_streak_day":"","pet":None,"pet_hunger":100,"pet_happy":100,"dating_char":None,"dating_start":"","dating_aff":0,"dating_aff_today":0,"dating_aff_date":"","dating_done":False,"total_chat":0,"total_gacha_win":0,"total_meme":0}
+    for k,v in defaults.items():
         if k not in u:
             u[k] = v
     return u
@@ -226,17 +227,50 @@ async def ping(i:discord.Interaction):
 @bot.tree.command(name="debug", description="Cek bot sehat apa engga!")
 async def debug_cmd(i:discord.Interaction):
     total = len(DB["users"])
-    msg = f"✅ Bot SEHAT!\nPing: {int(bot.latency*1000)}ms\nTotal user: {total}\nTanggal: {today_str()}\nVersi: V2 Day-10"
+    msg = f"✅ Bot SEHAT!\nPing: {int(bot.latency*1000)}ms\nTotal user: {total}\nTanggal: {today_str()}\nVersi: FINAL V3"
     await i.response.send_message(msg, ephemeral=True)
 
-@bot.tree.command(name="tanya", description="Tanya jawab AI!")
+@bot.tree.command(name="tanya", description="Tanya jawab bot! Jawab normal kayak bot biasa!")
 async def tanya(i:discord.Interaction, pertanyaan: str):
     if not need_start_check(i.user.id):
         await i.response.send_message(T(i.user.id,"need_start"), ephemeral=True)
         return
     await i.response.defer()
-    ans = [f"Menurut aku, '{pertanyaan}' itu... GAS AJA! 🔥", f"Hmm '{pertanyaan}'? Jawabannya: IYA, GAS!", f"'{pertanyaan}'? Aku setuju 1000%! 💕", f"'{pertanyaan}'? Coba tanya hati kamu, jawabannya udah ada di sana! ✨"]
-    await i.followup.send(style(i.user.id, random.choice(ans)))
+    q = pertanyaan.lower()
+    if "siapa" in q and ("buat" in q or "bikin" in q or "pembuat" in q or "pencipta" in q or "creator" in q):
+        ans = "Aku dibuat sama **welp_dodgeit**! Dia yang ngoding aku dari nol sampe jadi kayak gini. Keren kan?"
+    elif "hobi" in q or "suka apa" in q:
+        ans = "Hobi aku? Ngobrol sama kalian, main minigame, sama bagi-bagi meme! Kalo kamu hobinya apa?"
+    elif "nama" in q and "kamu" in q:
+        ans = "Namaku **Maintanan**! Panggil aja Maintanan. Nama kamu siapa?"
+    elif "apa kabar" in q or "gimana kabar" in q:
+        ans = "Aku baik-baik aja! Lagi semangat nih. Kamu gimana kabarnya?"
+    elif "suka" in q and ("aku" in q or "saya" in q):
+        ans = "Haha, kamu nanya gitu... Aku suka ngobrol sama kamu kok, makanya kamu sering-sering main ke sini ya!"
+    elif "umur" in q or "usia" in q:
+        ans = "Umurku baru beberapa hari, masih bayi bot! Tapi aku belajar cepet kok!"
+    elif "pacar" in q or "jomblo" in q:
+        ans = "Aku masih jomblo nih, fokus kerja dulu. Kalo mau, main /dating aja, ada Sari, Nina, sama Yuki!"
+    elif "makan" in q or "lapar" in q:
+        ans = "Aku ga bisa makan, aku kan bot. Tapi kalo kamu lapar, makan dulu gih, jangan telat makan!"
+    elif "sayang" in q or "cinta" in q:
+        ans = "Aduh... kamu bikin aku salting. Kita temenan deket dulu ya, pelan-pelan aja."
+    elif "kenapa" in q or "mengapa" in q:
+        ans = "Hmm, pertanyaan bagus. Menurutku sih karena semua hal ada alasannya, cuma kadang kita belum tau aja. Kamu mikir gimana?"
+    elif "kapan" in q:
+        ans = "Kapan ya... Kalo yang itu, coba aja dulu, jangan ditunda-tunda. Gas pelan-pelan aja!"
+    elif "halo" in q or "hai" in q or "hello" in q:
+        ans = "Halo! Ada yang bisa aku bantu? Coba tanya apa aja, atau main /meme, /dating, /minigame!"
+    else:
+        umum = [
+            f"Menurutku, '{pertanyaan}' itu tergantung sih. Kalo dari sudut pandang aku, itu hal yang wajar kok.",
+            f"Hmm, '{pertanyaan}'... Aku rasa itu ide yang bagus, asal kamu yakin dan udah mikirin baik-baik.",
+            f"Jujur ya, soal '{pertanyaan}', aku sendiri masih belajar. Tapi kalo kamu mau, kita bisa bahas bareng!",
+            f"'{pertanyaan}'? Itu pertanyaan yang dalem. Coba kamu ceritain dulu, kenapa kamu nanya itu?",
+            f"Aku ngerti maksud kamu soal '{pertanyaan}'. Kadang emang bikin bingung ya. Santai aja, pelan-pelan.",
+        ]
+        ans = random.choice(umum)
+    await i.followup.send(ans)
 
 @bot.tree.command(name="8ball", description="Tanya Magic 8 Ball!")
 async def eightball(i:discord.Interaction, pertanyaan: str):
@@ -267,7 +301,10 @@ async def profil(i:discord.Interaction):
     e.add_field(name="🎮 Mode", value=u.get("mode","energetik"), inline=True)
     e.add_field(name="🌐 Bahasa", value=u.get("lang","id"), inline=True)
     e.add_field(name="💕 Dating", value=f"{u.get('dating_char') or '-'} Day {get_dating_day(i.user.id)}/10" if u.get("dating_char") else "Belum dating", inline=True)
-    e.set_thumbnail(url=i.user.display_avatar.url if i.user.display_avatar else None)
+    try:
+        e.set_thumbnail(url=i.user.display_avatar.url if i.user.display_avatar else None)
+    except:
+        pass
     await i.response.send_message(embed=e)
 
 @bot.tree.command(name="level", description="Cek level kamu!")
@@ -285,7 +322,8 @@ async def bal(i:discord.Interaction):
         await i.response.send_message(T(i.user.id,"need_start"), ephemeral=True)
         return
     u = U(i.user.id)
-    await i.response.send_message(style(i.user.id, f"💰 {T(i.user.id,'balance')}: **{u['coin']}** koin!"))
+    txt = f"💰 {T(i.user.id,'balance')}: **{u['coin']}** koin!"
+    await i.response.send_message(style(i.user.id, txt))
 
 @bot.tree.command(name="rank", description="Rank kamu!")
 async def rank_cmd(i:discord.Interaction):
@@ -504,7 +542,7 @@ async def trivia(i:discord.Interaction):
         view.add_item(btn)
     await i.response.send_message(f"🧠 **TRIVIA:** {q}", view=view, ephemeral=True)
 
-@bot.tree.command(name="pet", description="Pelihara hewan! /pet adopsi /pet kasih_makan")
+@bot.tree.command(name="pet", description="Pelihara hewan!")
 @app_commands.choices(aksi=[app_commands.Choice(name="Adopsi", value="adopsi"), app_commands.Choice(name="Kasih Makan (10 koin)", value="makan"), app_commands.Choice(name="Cek Pet", value="cek")])
 async def pet_cmd(i:discord.Interaction, aksi: str):
     if not need_start_check(i.user.id):
@@ -667,31 +705,83 @@ async def minigame(i:discord.Interaction, game: str):
 
 MEME_SUBS = {"indonesia":["memes","dankmemes"],"jepang":["Animemes","animememes"],"amerika":["memes","dankmemes","funny"],"korea":["memes","dankmemes"],"inggris":["BritishMemes","memes"],"global":["memes","dankmemes"]}
 MEME_CAT = {"absurd":["dankmemes","absurd"],"cringe":["cringetopia","memes"],"dark":["darkmemes","memes"],"random":["memes","dankmemes"],"wholesome":["wholesomememes"]}
-@bot.tree.command(name="meme", description="Meme! Pilih region, kategori, jumlah!")
-@app_commands.choices(region=[app_commands.Choice(name=x, value=x) for x in ["indonesia","jepang","amerika","korea","inggris","global"]], kategori=[app_commands.Choice(name=x, value=x) for x in ["random","absurd","cringe","dark","wholesome"]])
-async def meme(i:discord.Interaction, region: str="indonesia", kategori: str="random", jumlah: int=1):
+@bot.tree.command(name="meme", description="Meme random! Ga ada region lock!")
+@app_commands.choices(kategori=[app_commands.Choice(name=x, value=x) for x in ["random","absurd","cringe","dark","wholesome","indonesia"]])
+async def meme(i:discord.Interaction, kategori: str="random", jumlah: int=1):
     if not need_start_check(i.user.id):
         await i.response.send_message(T(i.user.id,"need_start"), ephemeral=True)
         return
     await i.response.defer()
     jumlah = max(1,min(jumlah,5))
+    MEME_ID = [
+        ("Pas guru bilang 'yang ngobrol saya kasih nilai jelek' - langsung hening sekelas", "https://i.imgur.com/8Qm8J0L.jpeg"),
+        ("Ketika emak bilang 'cuma bentar' tapi udah 3 jam di pasar", "https://i.imgur.com/3tG7r5e.jpeg"),
+        ("Temen: pinjem 100k, besok ganti. Besoknya: pura-pura lupa", "https://i.imgur.com/5x6Q2Z9.jpeg"),
+        ("Guru: siapa yang belum ngumpulin tugas? *seluruh kelas nunduk*", "https://i.imgur.com/9w2Kj1p.jpeg"),
+        ("Pas lagi asik main HP, tiba-tiba lowbat 1% - panik!", "https://i.imgur.com/2v8X4nQ.jpeg"),
+        ("Anak kos akhir bulan: makan mie + nasi + kerupuk = mewah", "https://i.imgur.com/6n2S8vB.jpeg"),
+    ]
     out = []
-    pool = MEME_CAT.get(kategori, MEME_CAT["random"]) if kategori != "random" else MEME_SUBS.get(region, MEME_SUBS["global"])
-    for k in range(jumlah):
-        url = None
-        title = ""
-        for coba in pool+["memes"]:
-            try:
-                r = requests.get(f"https://meme-api.com/gimme/{coba}", timeout=10).json()
-                if r.get("url"):
-                    url = r.get("url")
-                    title = r.get("title","")
-                    break
-            except: continue
-        out.append(f"**{k+1}. {region.upper()} | {kategori.upper()}**\n{title}\n{url or 'Gagal load, coba lagi!'}")
+    seen = set()
+    if kategori == "indonesia":
+        picks = random.sample(MEME_ID, min(jumlah, len(MEME_ID)))
+        for idx,(title,url) in enumerate(picks):
+            out.append(f"**{idx+1}. INDONESIA | {kategori.upper()}**\n{title}\n{url}")
+    else:
+        for _ in range(jumlah):
+            if random.random() < 0.5:
+                t,u2 = random.choice(MEME_ID)
+                if u2 not in seen:
+                    seen.add(u2)
+                    out.append(f"**{len(out)+1}. INDONESIA | {kategori.upper()}**\n{t}\n{u2}")
+                    continue
+            url = None
+            title = ""
+            pool = MEME_CAT.get(kategori, MEME_CAT["random"])
+            for coba in pool+["memes"]:
+                try:
+                    r = requests.get(f"https://meme-api.com/gimme/{coba}", timeout=10).json()
+                    if r.get("url") and r.get("url") not in seen:
+                        url = r.get("url")
+                        title = r.get("title","")
+                        seen.add(url)
+                        break
+                except: continue
+            if url:
+                out.append(f"**{len(out)+1}. GLOBAL | {kategori.upper()}**\n{title}\n{url}")
     U(i.user.id)["total_meme"] = U(i.user.id).get("total_meme",0)+jumlah
     save()
-    await i.followup.send(f"😂 **{T(i.user.id,'meme_title')} {region.upper()} - {kategori.upper()}**\n\n"+"\n\n".join(out))
+    await i.followup.send(f"😂 **MEME - {kategori.upper()} (NO REGION LOCK!)**\n\n"+"\n\n".join(out))
+
+@bot.tree.command(name="search", description="Cari foto di Google! Pilih gaya fotonya!")
+@app_commands.choices(gaya=[app_commands.Choice(name="📷 Real / Asli", value="real"), app_commands.Choice(name="🎌 Anime", value="anime"), app_commands.Choice(name="✨ Aesthetic", value="aesthetic"), app_commands.Choice(name="😂 Lucu", value="lucu"), app_commands.Choice(name="🌑 Dark / Gelap", value="dark"), app_commands.Choice(name="🧊 3D / Render", value="3d"), app_commands.Choice(name="🎨 Lukisan / Art", value="art")])
+async def search_cmd(i:discord.Interaction, cari: str, gaya: str="real", jumlah: int=3):
+    if not need_start_check(i.user.id):
+        await i.response.send_message(T(i.user.id,"need_start"), ephemeral=True)
+        return
+    await i.response.defer()
+    jumlah = max(1,min(jumlah,5))
+    gaya_map = {"real":cari,"anime":f"{cari} anime","aesthetic":f"{cari} aesthetic","lucu":f"{cari} funny cute","dark":f"{cari} dark moody","3d":f"{cari} 3d render","art":f"{cari} art painting"}
+    query = gaya_map.get(gaya, cari)
+    out = []
+    seen = set()
+    try:
+        r = requests.get(f"https://api.openverse.org/v1/images/?q={query}&page_size={jumlah*2}", timeout=15).json()
+        results = r.get("results", [])
+        for item in results:
+            img = item.get("url")
+            title = item.get("title") or cari
+            if img and img not in seen:
+                seen.add(img)
+                out.append(f"**{len(out)+1}. {query.upper()} | {gaya.upper()}**\n{str(title)[:80]}\n{img}")
+            if len(out) >= jumlah:
+                break
+    except:
+        pass
+    if not out:
+        for k in range(jumlah):
+            out.append(f"**{k+1}. {query.upper()} | {gaya.upper()}**\nFoto {cari} - gaya {gaya}\nhttps://picsum.photos/seed/{query.replace(' ','')}{k}/800/600")
+    await i.followup.send(f"🔍 **HASIL CARI: '{cari}' - Gaya: {gaya.upper()}**\n\n"+"\n\n".join(out))
 
 @bot.tree.command(name="bahasa", description="Ganti bahasa / Change language")
 @app_commands.choices(bahasa=[app_commands.Choice(name="🇮🇩 Indonesia", value="id"), app_commands.Choice(name="🇺🇸 English", value="en")])
@@ -730,26 +820,26 @@ async def setprefix(i:discord.Interaction, prefix: str):
 @bot.tree.command(name="info", description="Info bot!")
 async def info_cmd(i:discord.Interaction):
     rel = (datetime.now()-timedelta(days=1)).strftime("%d %B %Y")
-    e = discord.Embed(title=T(i.user.id,"info_title"), description=f"**Release Date:** {rel}\n**Pembuat:** welp_dodgeit\n**Versi:** V2 - Day 10 Dating Real-Time\n**Mode:** Energetik / Tsundere / DereDere / Cool\n**Bahasa:** Indonesia + English\n**Fitur:** Level, Shop, Gacha, Roda, Minigame, Dating Sim DDLC Day 10, Meme, Kerja, Slot, Duel, Pet, Trivia, dll!", color=0x7289da)
+    e = discord.Embed(title=T(i.user.id,"info_title"), description=f"**Release Date:** {rel}\n**Pembuat:** welp_dodgeit\n**Versi:** FINAL V3 - Day 10 Dating Di Kelas\n**Mode:** Energetik / Tsundere / DereDere / Cool\n**Bahasa:** Indonesia + English\n**Fitur:** Level, Shop, Gacha, Roda, Minigame, Dating Sim Day 10 Di Kelas 0/200, Meme No Lock, Search Foto, Kerja, Slot, Duel, Pet, Trivia, dll!", color=0x7289da)
     await i.response.send_message(embed=e)
 
-# ===== DATING DDLC DAY 10 REAL TIME =====
+# ===== DATING DDLC DAY 10 - DI KELAS - 0/200 - MAX +20/HARI =====
 DATING_CHARS = {
 "sari": {"name":"Sari","type":"☀️ Cheerful","color":0xff9ecb,"desc":"Ceria, suka kue","greet":"Halo halo!! Kamu dateng! Aku udah nungguin dari tadi lho! Ehehe~ 💕"},
 "nina": {"name":"Nina","type":"😤 Tsundere","color":0xff6b6b,"desc":"Galak di luar, soft di dalam. Suka manga & cupcake.","greet":"H-hah?! K-kamu ngapain kesini?! ...Duduk gih, aku udah bikin cupcake kok. Bukan buat kamu ya! 😤🧁"},
 "yuki": {"name":"Yuki","type":"📚 Bookish","color":0xa78bfa,"desc":"Tenang, suka buku & teh.","greet":"...Ah, kamu. Maaf, aku lagi baca... Tapi... boleh duduk di sebelahku? 📖🍵"},
 }
 DATING_STORY = {
-1: "Hari pertama di Literature Club! Kamu masih malu-malu, dia juga. Kalian kenalan pelan-pelan.",
-2: "Hari ke-2. Dia mulai inget nama kamu! Dia senyum pas kamu dateng. Progress!",
-3: "Hari ke-3. Kalian mulai ngobrol lebih lama. Dia cerita tentang hobinya.",
-4: "Hari ke-4. KENCAN PERTAMA! Kalian jalan bareng pulang sekolah, beli jajan!",
-5: "Hari ke-5. Dia mulai curhat masalah pribadinya ke kamu. Dia percaya kamu!",
-6: "Hari ke-6. Ada cowok/cewek lain yang deketin dia. Dia keliatan risih, ngelirik kamu...",
-7: "Hari ke-7. Dia CEMBURU! Dia nanya 'Kamu deket sama siapa aja sih akhir-akhir ini?'",
-8: "Hari ke-8. Dia mulai kasih kode-kode. Sering banget nge-chat kamu malem-malem!",
-9: "Hari ke-9. BESOK FESTIVAL! Dia gugup banget. Dia bilang ada yang mau dia omongin besok!",
-10: "Hari ke-10. FESTIVAL SEKOLAH! Panggung, lampu, semua orang... Dan dia nungguin kamu di atap sekolah...",
+1: "Hari pertama Di Kelas! Kamu masih malu-malu, dia juga. Kalian kenalan pelan-pelan, duduk sebangku.",
+2: "Hari ke-2 Di Kelas. Dia mulai inget nama kamu! Dia senyum pas kamu dateng. Progress!",
+3: "Hari ke-3 Di Kelas. Kalian mulai ngobrol lebih lama pas istirahat. Dia cerita tentang hobinya.",
+4: "Hari ke-4 Di Kelas. PULANG BARENG! Kalian jalan bareng pulang sekolah, beli jajan di kantin!",
+5: "Hari ke-5 Di Kelas. Dia mulai curhat masalah pribadinya ke kamu pas jam kosong. Dia percaya kamu!",
+6: "Hari ke-6 Di Kelas. Ada cowok/cewek lain yang deketin dia. Dia keliatan risih, ngelirik kamu...",
+7: "Hari ke-7 Di Kelas. Dia CEMBURU! Dia nanya 'Kamu deket sama siapa aja sih akhir-akhir ini?'",
+8: "Hari ke-8 Di Kelas. Dia mulai kasih kode-kode. Sering banget nge-chat kamu malem-malem!",
+9: "Hari ke-9 Di Kelas. BESOK PENSI! Dia gugup banget. Dia bilang ada yang mau dia omongin besok!",
+10: "Hari ke-10 Di Kelas. PENSI SEKOLAH! Panggung, lampu, semua orang... Dan dia nungguin kamu di belakang kelas...",
 }
 def get_dating_day(uid):
     u = U(uid)
@@ -767,16 +857,37 @@ def get_dating_day(uid):
     except:
         return 1
 
+def add_aff(uid, pts):
+    u = U(uid)
+    today = today_str()
+    if u.get("dating_aff_date") != today:
+        u["dating_aff_date"] = today
+        u["dating_aff_today"] = 0
+    sisa = 20 - u.get("dating_aff_today",0)
+    if sisa <= 0:
+        return 0, 0
+    dapat = min(pts, sisa)
+    u["dating_aff_today"] = u.get("dating_aff_today",0) + dapat
+    u["dating_aff"] = min(200, u.get("dating_aff",0) + dapat)
+    save()
+    return dapat, sisa - dapat
+
 def dating_embed(uid):
     u = U(uid)
     char_key = u.get("dating_char","sari")
     c = DATING_CHARS.get(char_key, DATING_CHARS["sari"])
     day = get_dating_day(uid)
-    aff = u.get("dating_aff",20)
+    aff = u.get("dating_aff",0)
+    today = today_str()
+    if u.get("dating_aff_date") != today:
+        today_aff = 0
+    else:
+        today_aff = u.get("dating_aff_today",0)
     story = DATING_STORY.get(day, "")
-    e = discord.Embed(title=f"{c['name']} - Day {day}/10 - Literature Club", description=f"{story}\n\n{c['greet'] if day==1 else 'Dia seneng kamu dateng lagi hari ini!'}\n\nMau ngapain hari ini? (Besok baru bisa lanjut ke Day berikutnya!)", color=c["color"])
-    e.add_field(name="💕 Affection", value=f"{aff}/100 {'❤️'*(aff//20)}", inline=False)
-    e.add_field(name="📅 Day", value=f"{day}/10 - Real Time! Hari ini = Day {day}", inline=True)
+    e = discord.Embed(title=f"{c['name']} - Day {day}/10 - Di Kelas", description=f"{story}\n\n{c['greet'] if day==1 else 'Dia seneng kamu dateng lagi hari ini!'}\n\nMau ngapain hari ini? Besok baru bisa lanjut!", color=c["color"])
+    e.add_field(name="💕 Affection", value=f"{aff}/200 {'❤️'*(aff//25)}", inline=False)
+    e.add_field(name="📅 Day", value=f"{day}/10 - Real Time!", inline=True)
+    e.add_field(name="✨ Hari Ini", value=f"+{today_aff}/20 (max 20/hari)", inline=True)
     e.add_field(name="📆 Mulai", value=u.get("dating_start","-"), inline=True)
     e.set_footer(text=f"{c['type']} | Cuma kamu yang bisa klik! | Besok balik lagi ya!")
     return e
@@ -790,23 +901,31 @@ class DatingView(discord.ui.View):
             await i.response.send_message("❌ Ini dating orang lain! Ketik /dating buat dating kamu sendiri!", ephemeral=True)
             return False
         return True
+    async def send_aff_msg(self, i, title, desc, pts):
+        dapat, sisa = add_aff(self.uid, pts)
+        u = U(self.uid)
+        char = u.get("dating_char","sari")
+        if dapat == 0:
+            await i.response.send_message(f"😭 Affection hari ini udah MAX +20! Besok lagi ya! Affection kamu sekarang **{u.get('dating_aff',0)}/200**", ephemeral=True)
+            return
+        e = discord.Embed(title=f"{DATING_CHARS[char]['name']} - {title}", description=f"{desc}\n\n**+{dapat} Affection!** (Hari ini +{u.get('dating_aff_today',0)}/20)\nSisa hari ini: +{sisa}", color=DATING_CHARS[char]["color"])
+        e.add_field(name="💕 Affection", value=f"{u.get('dating_aff',0)}/200", inline=False)
+        try:
+            await i.response.edit_message(embed=e, view=self)
+        except:
+            await i.response.send_message(embed=e, ephemeral=True)
     @discord.ui.button(label="💬 Ngobrol", style=discord.ButtonStyle.primary)
     async def chat_btn(self, i, b):
         u = U(self.uid)
         char = u.get("dating_char","sari")
         chats = {
-        "sari": [("Kamu suka kue apa?", 8, "Sari: 'Aku suka SEMUA kue! Apalagi kalo kamu yang beliin! Ehehe~ 🍰'"), ("Kamu kenapa suka senyum terus?", 6, "Sari: 'Karena kalo aku senyum, kamu ikut senyum kan? Hehe~'"), ("Besok festival, kamu deg-degan ga?", 10, "Sari: 'DEG-DEGAN BANGET! Tapi kalo ada kamu, aku berani! 💕'")],
-        "nina": [("Cupcake kamu enak!", 10, "Nina: 'H-hah?! B-beneran?! ...M-makasih. Besok aku bikinin lagi deh. JANGAN BILANG SIAPA-SIAPA! 😤'"), ("Kamu suka manga apa?", 8, "Nina: 'Kamu baca manga juga?! KITA JODOH! Eh- maksudnya... kita bisa tukeran manga...'"), ("Kamu cemburu ya kemarin?", 12, "Nina: 'A-APA?! C-CEMBURU?! E-enggak! Cuma... aku ga suka kamu deket-deket sama yang lain aja... 😤💕'")],
-        "yuki": [("Buku yang kamu baca tentang apa?", 10, "Yuki: 'Tentang... perasaan yang susah diungkapin. Kayak... perasaan aku ke kamu... eh... 📖'"), ("Mau minum teh bareng?", 8, "Yuki: 'Boleh... Aku seduhin yang paling enak. Duduk sini, deket aku... 🍵'"), ("Kamu nungguin aku ya?", 12, "Yuki: '...Iya. Tiap hari aku nungguin kamu dateng ke club. Kamu... jangan berhenti dateng ya... 🥺'")],
+        "sari": [("Kamu suka kue apa?", 6, "Sari: 'Aku suka SEMUA kue! Apalagi kalo kamu yang beliin! Ehehe~ 🍰'"), ("Kamu kenapa suka senyum terus?", 5, "Sari: 'Karena kalo aku senyum, kamu ikut senyum kan? Hehe~'")],
+        "nina": [("Cupcake kamu enak!", 7, "Nina: 'H-hah?! B-beneran?! ...M-makasih. Besok aku bikinin lagi deh! 😤'"), ("Kamu suka manga apa?", 6, "Nina: 'Kamu baca manga juga?! KITA JODOH! Eh- maksudnya... kita bisa tukeran manga...'")],
+        "yuki": [("Buku yang kamu baca tentang apa?", 7, "Yuki: 'Tentang... perasaan yang susah diungkapin. Kayak... perasaan aku ke kamu... eh... 📖'"), ("Mau minum teh bareng?", 6, "Yuki: 'Boleh... Aku seduhin yang paling enak. Duduk sini, deket aku... 🍵'")],
         }
         q, pts, resp = random.choice(chats.get(char, chats["sari"]))
-        u["dating_aff"] = min(100, u.get("dating_aff",20)+pts)
-        save()
-        day = get_dating_day(self.uid)
-        e = discord.Embed(title=f"{DATING_CHARS[char]['name']} - Day {day}/10", description=f"Kamu: '{q}'\n\n{resp}\n\n**+{pts} Affection!**\n\nBalik lagi besok buat Day {min(10,day+1)}!", color=DATING_CHARS[char]["color"])
-        e.add_field(name="💕 Affection", value=f"{u['dating_aff']}/100", inline=False)
-        await i.response.edit_message(embed=e, view=self)
-    @discord.ui.button(label="🎁 Kasih Hadiah (20 koin)", style=discord.ButtonStyle.success)
+        await self.send_aff_msg(i, "Ngobrol Di Kelas", f"Kamu: '{q}'\n\n{resp}", pts)
+    @discord.ui.button(label="🎁 Gift (20 koin)", style=discord.ButtonStyle.success)
     async def gift_btn(self, i, b):
         u = U(self.uid)
         char = u.get("dating_char","sari")
@@ -814,15 +933,11 @@ class DatingView(discord.ui.View):
             await i.response.send_message("Koin kurang! Butuh 20 koin! /daily dulu!", ephemeral=True)
             return
         u["coin"] -= 20
-        gifts = {"sari": ("🍰 Kue", 12, "Sari: 'KYAAAA KUEEE! KAMU TAU AJA AKU LAPER! Kamu terbaik!! 💕💕'"),"nina": ("🧁 Cupcake", 12, "Nina: 'Hmp! Cupcake ini... lumayan lah. Tapi punyaku lebih enak! ...Makasih ya. 😤💕'"),"yuki": ("📖 Novel", 12, "Yuki: 'Novel ini... yang aku cari dari kemaren. Kamu... merhatiin aku ya... Makasih... 🥺📖'")}
-        name, pts, resp = gifts.get(char, gifts["sari"])
-        u["dating_aff"] = min(100, u.get("dating_aff",20)+pts)
         save()
-        day = get_dating_day(self.uid)
-        e = discord.Embed(title=f"{DATING_CHARS[char]['name']} - Day {day}/10", description=f"Kamu kasih {name}!\n\n{resp}\n\n**+{pts} Affection! -20 koin**", color=DATING_CHARS[char]["color"])
-        e.add_field(name="💕 Affection", value=f"{u['dating_aff']}/100", inline=False)
-        await i.response.edit_message(embed=e, view=self)
-    @discord.ui.button(label="✍️ Tulis Puisi", style=discord.ButtonStyle.secondary)
+        gifts = {"sari": ("🍰 Kue", 8, "Sari: 'KYAAAA KUEEE! KAMU TAU AJA AKU LAPER! Kamu terbaik!! 💕💕'"),"nina": ("🧁 Cupcake", 8, "Nina: 'Hmp! Cupcake ini... lumayan lah. Tapi punyaku lebih enak! ...Makasih ya. 😤💕'"),"yuki": ("📖 Novel", 8, "Yuki: 'Novel ini... yang aku cari dari kemaren. Kamu... merhatiin aku ya... Makasih... 🥺📖'")}
+        name, pts, resp = gifts.get(char, gifts["sari"])
+        await self.send_aff_msg(i, "Kasih Hadiah", f"Kamu kasih {name}!\n\n{resp}\n\n-20 koin", pts)
+    @discord.ui.button(label="✍️ Puisi", style=discord.ButtonStyle.secondary)
     async def poem_btn(self, i, b):
         u = U(self.uid)
         char = u.get("dating_char","sari")
@@ -833,7 +948,53 @@ class DatingView(discord.ui.View):
         random.shuffle(opts)
         view = PoemView(self.uid, char, good, opts)
         await i.response.send_message(f"✍️ **Tulis Puisi!** Pilih kata yang {DATING_CHARS[char]['name']} suka!", view=view, ephemeral=True)
-    @discord.ui.button(label="💍 CONFESS / LIHAT ENDING (Day 10)", style=discord.ButtonStyle.danger)
+    @discord.ui.button(label="🥺 Curhat", style=discord.ButtonStyle.primary)
+    async def curhat_btn(self, i, b):
+        u = U(self.uid)
+        char = u.get("dating_char","sari")
+        curhats = {
+        "sari": ("Kamu cerita kalo tadi dimarahin guru karena telat", "Sari: 'Ya ampun... sini sini, aku temenin. Kamu ga sendirian kok. Besok kita berangkat bareng ya biar ga telat lagi! 💕'"),
+        "nina": ("Kamu cerita kalo lagi capek banget", "Nina: 'H-hah?! C-capek? ...Sini, sandar aja di bahu aku bentar. Jangan bilang siapa-siapa ya! 😤💕'"),
+        "yuki": ("Kamu cerita kalo lagi overthinking", "Yuki: 'Aku juga sering gitu... Dengerin ya, kamu ga harus selalu kuat. Kalo capek, cerita aja ke aku... Aku dengerin... 📖'"),
+        }
+        q, resp = curhats.get(char, curhats["sari"])
+        await self.send_aff_msg(i, "Curhat Di Kelas", f"Kamu: '{q}'\n\n{resp}", 7)
+    @discord.ui.button(label="🚶 Jalan Bareng", style=discord.ButtonStyle.success)
+    async def jalan_btn(self, i, b):
+        u = U(self.uid)
+        char = u.get("dating_char","sari")
+        jalan = {
+        "sari": "Kalian jalan ke kantin bareng! Dia beliin kamu es teh, terus kalian ketawa-ketawa sampe bel masuk!",
+        "nina": "Kalian jalan ke toko manga bareng! Dia ngajak kamu debat manga favorit sampe lupa waktu pulang!",
+        "yuki": "Kalian jalan ke perpus bareng! Dia nunjukin rak buku favoritnya, kalian duduk baca bareng sampe sore...",
+        }
+        await self.send_aff_msg(i, "Jalan Bareng", jalan.get(char, jalan["sari"]), 6)
+    @discord.ui.button(label="📚 Belajar Bareng", style=discord.ButtonStyle.secondary)
+    async def belajar_btn(self, i, b):
+        u = U(self.uid)
+        char = u.get("dating_char","sari")
+        belajar = {
+        "sari": "Sari ngajarin kamu MTK sambil nyemil kue. Nilai ulangan kamu naik! Dia bangga banget!",
+        "nina": "Nina ngajarin kamu dengan galak tapi sabar. 'IH KAMU TUH! GINI LOH CARANYA!' - tapi dia senyum pas kamu bisa!",
+        "yuki": "Yuki ngajarin kamu dengan tenang. Suaranya lembut, kamu jadi fokus banget. Kalian belajar sampe perpustakaan tutup!",
+        }
+        await self.send_aff_msg(i, "Belajar Bareng Di Kelas", belajar.get(char, belajar["sari"]), 6)
+    @discord.ui.button(label="😂 Tebak-tebakan", style=discord.ButtonStyle.primary)
+    async def tebak_btn(self, i, b):
+        tebaks = [("Kenapa kucing takut sama air?", "Karena dia ga bisa berenang... eh, tapi dia bisa kok!"), ("Buah apa yang paling rajin?", "Buah-ya kerja keras!"), ("Kenapa buku selalu tenang?", "Karena dia banyak ilmu, jadi santai!")]
+        q, a = random.choice(tebaks)
+        await self.send_aff_msg(i, "Tebak-tebakan", f"Kamu: '{q}'\n\nDia ketawa ngakak: '{a}'\n\nKalian ketawa bareng sampe perut sakit!", 5)
+    @discord.ui.button(label="📸 Foto Bareng", style=discord.ButtonStyle.secondary)
+    async def foto_btn(self, i, b):
+        u = U(self.uid)
+        char = u.get("dating_char","sari")
+        foto = {
+        "sari": "Kalian selfie bareng! Sari pose peace ✌️, kamu pose konyol. Fotonya lucu banget, langsung dia jadiin wallpaper!",
+        "nina": "Nina malu-malu pas diajak foto. 'I-ih ngapain sih foto-foto...' tapi dia tetep senyum kecil. Fotonya manis banget!",
+        "yuki": "Yuki senyum tipis pas foto. 'Foto ini... boleh aku simpan? Buat kenang-kenangan...' - Duh, manis banget!",
+        }
+        await self.send_aff_msg(i, "Foto Bareng", foto.get(char, foto["sari"]), 5)
+    @discord.ui.button(label="💍 CONFESS (Day 10)", style=discord.ButtonStyle.danger)
     async def ending_btn(self, i, b):
         u = U(self.uid)
         char = u.get("dating_char","sari")
@@ -841,26 +1002,28 @@ class DatingView(discord.ui.View):
         if day < 10:
             await i.response.send_message(f"Belum Day 10! Sekarang masih Day {day}/10. Balik lagi tiap hari ya! Besok = Day {day+1}!", ephemeral=True)
             return
-        aff = u.get("dating_aff",20)
+        aff = u.get("dating_aff",0)
         c = DATING_CHARS[char]
-        if aff >= 80:
+        if aff >= 160:
             u["partner"] = c["name"]
             u["coin"] += 500
             u["dating_done"] = True
             save()
-            ending = f"🎉 **TRUE GOOD ENDING - Day 10!**\n\nDi atap sekolah, di bawah kembang api festival...\n\n{c['name']}: 'Aku... udah nunggu 10 hari buat ngomong ini. Aku suka sama kamu. Bukan sebagai temen club, tapi... lebih. Mau... jadi pacarku? 🥺💕'\n\nKamu resmi JADIAN! +500 koin! Partner: {c['name']}!"
-        elif aff >= 50:
-            ending = f"💛 **NORMAL ENDING - Day 10!**\n\n{c['name']}: 'Makasih udah nemenin aku 10 hari di club. Kita... temenan deket ya? Aku seneng banget punya temen kayak kamu. Ehehe~'\n\nKamu dapet sahabat terbaik! Coba lagi dari awal buat Good Ending, kasih hadiah tiap hari!"
+            ending = f"🎉 **TRUE GOOD ENDING - Day 10!**\n\nDi belakang kelas, pas PENSI...\n\n{c['name']}: 'Aku... udah nunggu 10 hari buat ngomong ini. Aku suka sama kamu. Bukan sebagai temen kelas, tapi... lebih. Mau... jadi pacarku? 🥺💕'\n\nKamu resmi JADIAN! +500 koin! Partner: {c['name']}!"
+        elif aff >= 100:
+            ending = f"💛 **NORMAL ENDING - Day 10!**\n\n{c['name']}: 'Makasih udah nemenin aku 10 hari Di Kelas. Kita... temenan deket ya? Aku seneng banget punya temen kayak kamu. Ehehe~'\n\nKamu dapet sahabat terbaik! Coba lagi dari awal buat Good Ending, main tiap hari!"
         else:
-            ending = f"💔 **BAD ENDING - Day 10...**\n\n{c['name']}: 'Hmm... kayaknya kita kurang cocok ya. Tapi makasih udah mampir 10 hari...'\n\nCoba lagi! Ngobrol + Hadiah tiap hari biar Affection naik!"
-        await i.response.edit_message(embed=discord.Embed(title="📖 ENDING - Day 10 - Literature Club", description=ending, color=0xff6b9d), view=None)
+            ending = f"💔 **BAD ENDING - Day 10...**\n\n{c['name']}: 'Hmm... kayaknya kita kurang cocok ya. Tapi makasih udah mampir 10 hari...'\n\nCoba lagi! Main tiap hari, max +20/hari, total harus 160+ buat Good Ending!"
+        await i.response.edit_message(embed=discord.Embed(title="📖 ENDING - Day 10 - Di Kelas", description=ending, color=0xff6b9d), view=None)
         self.stop()
     @discord.ui.button(label="🔄 Reset Dating", style=discord.ButtonStyle.secondary)
     async def reset_btn(self, i, b):
         u = U(self.uid)
         u["dating_char"] = None
         u["dating_start"] = ""
-        u["dating_aff"] = 20
+        u["dating_aff"] = 0
+        u["dating_aff_today"] = 0
+        u["dating_aff_date"] = ""
         u["dating_done"] = False
         save()
         await i.response.send_message("Dating di-reset! Ketik /dating lagi buat mulai dari Day 1!", ephemeral=True)
@@ -879,17 +1042,18 @@ class PoemView(discord.ui.View):
                     await i.response.send_message("Bukan puisimu!", ephemeral=True)
                     return
                 if b.label == self.good:
-                    u = U(self.uid)
-                    u["dating_aff"] = min(100, u.get("dating_aff",20)+10)
-                    save()
-                    await i.response.send_message(f"✍️ {DATING_CHARS[self.char]['name']} suka puisimu! **+10 Affection!**", ephemeral=True)
+                    dapat, sisa = add_aff(self.uid, 6)
+                    if dapat == 0:
+                        await i.response.send_message("Affection hari ini udah MAX +20! Besok lagi ya!", ephemeral=True)
+                    else:
+                        await i.response.send_message(f"✍️ {DATING_CHARS[self.char]['name']} suka puisimu! **+{dapat} Affection!**", ephemeral=True)
                 else:
                     await i.response.send_message(f"✍️ Hmm... kata '{b.label}' kurang dia suka. Coba lagi nanti!", ephemeral=True)
                 self.stop()
             btn.callback = cb
             self.add_item(btn)
 
-@bot.tree.command(name="dating", description="Dating Sim DDLC Day 10 Real-Time!")
+@bot.tree.command(name="dating", description="Dating Sim Day 10 Real-Time Di Kelas!")
 async def dating_cmd(i: discord.Interaction):
     u = U(i.user.id)
     if not u["started"]:
@@ -912,14 +1076,16 @@ async def dating_cmd(i: discord.Interaction):
             u2 = U(inter.user.id)
             u2["dating_char"] = k
             u2["dating_start"] = today_str()
-            u2["dating_aff"] = 20
+            u2["dating_aff"] = 0
+            u2["dating_aff_today"] = 0
+            u2["dating_aff_date"] = today_str()
             u2["dating_done"] = False
             save()
             e = dating_embed(inter.user.id)
             await inter.response.edit_message(embed=e, view=DatingView(inter.user.id))
         btn.callback = cb
         view.add_item(btn)
-    e = discord.Embed(title="💕 DATING SIM - Literature Club - DAY 10 REAL TIME!", description="Pilih siapa yang mau kamu deketin!\n\n☀️ **Sari** - Ceria, suka kue\n😤 **Nina** - Tsundere, suka manga\n📚 **Yuki** - Tenang, suka buku\n\n**ATURAN BARU:**\n📅 Hari ini di dunia nyata = Day 1 di bot\n📅 Besok = Day 2, dst sampe Day 10!\n💍 Day 10 baru bisa Confess!\n💕 Kasih hadiah + ngobrol tiap hari biar Affection naik!", color=0xff6b9d)
+    e = discord.Embed(title="💕 DATING SIM - Di Kelas - DAY 10 REAL TIME!", description="Pilih siapa yang mau kamu deketin!\n\n☀️ **Sari** - Ceria, suka kue\n😤 **Nina** - Tsundere, suka manga\n📚 **Yuki** - Tenang, suka buku\n\n**ATURAN FINAL:**\n📅 Hari ini = Day 1, Besok = Day 2, sampe Day 10!\n💕 Affection 0/200, MAX +20/hari!\n💍 Day 10 + 160+ Affection = JADIAN!\n🎮 Opsi: Ngobrol, Gift, Puisi, Curhat, Jalan, Belajar, Tebak-tebakan, Foto!", color=0xff6b9d)
     await i.response.send_message(embed=e, view=view, ephemeral=True)
 
 @bot.tree.command(name="vote", description="Vote bot di top.gg buat potion!")
