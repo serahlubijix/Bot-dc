@@ -27,9 +27,9 @@ def save():
 def U(uid):
     uid = str(uid)
     if uid not in DB["users"]:
-        DB["users"][uid] = {"coin":0,"xp":0,"level":1,"started":False,"modes":[],"lang":"id","mode":"energetik","last_daily":0,"last_weekly":0,"last_wheel":0,"last_kerja":0,"last_slot":0,"last_steal":0,"potion_until":0,"voted":False,"last_msg":0,"partner":None,"streak":0,"last_streak_day":"","pet":None,"pet_hunger":100,"pet_happy":100,"dating_char":None,"dating_start":"","dating_aff":0,"dating_aff_today":0,"dating_aff_date":"","dating_done":False,"total_chat":0,"total_gacha_win":0,"total_meme":0}
+        DB["users"][uid] = {"coin":0,"xp":0,"level":1,"started":False,"modes":[],"lang":"id","mode":"energetik","last_daily":0,"last_weekly":0,"last_wheel":0,"last_kerja":0,"last_slot":0,"last_steal":0,"potion_until":0,"voted":False,"last_msg":0,"partner":None,"streak":0,"last_streak_day":"","pet":None,"pet_hunger":100,"pet_happy":100,"dating_char":None,"dating_start":"","dating_aff":0,"dating_aff_today":0,"dating_aff_date":"","dating_done":False,"total_chat":0,"total_gacha_win":0,"total_meme":0,"warns":0}
     u = DB["users"][uid]
-    defaults = {"coin":0,"xp":0,"level":1,"started":False,"modes":[],"lang":"id","mode":"energetik","last_daily":0,"last_weekly":0,"last_wheel":0,"last_kerja":0,"last_slot":0,"last_steal":0,"potion_until":0,"voted":False,"last_msg":0,"partner":None,"streak":0,"last_streak_day":"","pet":None,"pet_hunger":100,"pet_happy":100,"dating_char":None,"dating_start":"","dating_aff":0,"dating_aff_today":0,"dating_aff_date":"","dating_done":False,"total_chat":0,"total_gacha_win":0,"total_meme":0}
+    defaults = {"coin":0,"xp":0,"level":1,"started":False,"modes":[],"lang":"id","mode":"energetik","last_daily":0,"last_weekly":0,"last_wheel":0,"last_kerja":0,"last_slot":0,"last_steal":0,"potion_until":0,"voted":False,"last_msg":0,"partner":None,"streak":0,"last_streak_day":"","pet":None,"pet_hunger":100,"pet_happy":100,"dating_char":None,"dating_start":"","dating_aff":0,"dating_aff_today":0,"dating_aff_date":"","dating_done":False,"total_chat":0,"total_gacha_win":0,"total_meme":0,"warns":0}
     for k,v in defaults.items():
         if k not in u:
             u[k] = v
@@ -38,7 +38,9 @@ def U(uid):
 def G(gid):
     gid = str(gid)
     if gid not in DB["guilds"]:
-        DB["guilds"][gid] = {"level_off":False,"prefix":"!"}
+        DB["guilds"][gid] = {"level_off":False,"prefix":"!","audit_ch":None}
+    if "audit_ch" not in DB["guilds"][gid]:
+        DB["guilds"][gid]["audit_ch"] = None
     return DB["guilds"][gid]
 
 LANGS = {
@@ -121,6 +123,41 @@ def add_xp(uid, amount):
 def today_str():
     return date.today().isoformat()
 
+# ===== MODERASI - FILTER KATA KASAR =====
+BAD_WORDS = [
+    "bodoh", "tolol", "goblok", "bego", "jelek",
+    "stupid", "dumb", "idiot", "shut up",
+]
+async def send_audit(guild, text):
+    try:
+        g = G(guild.id)
+        ch_id = g.get("audit_ch")
+        if ch_id:
+            ch = guild.get_channel(int(ch_id))
+            if ch:
+                await ch.send(f"📋 **AUDIT LOG** | {text}")
+    except:
+        pass
+async def do_warn(member, guild, reason, by="Auto-Filter"):
+    u = U(member.id)
+    u["warns"] = u.get("warns",0) + 1
+    save()
+    warn_count = u["warns"]
+    try:
+        await member.send(f"⚠️ **Kamu kena WARN {warn_count}/5 di server {guild.name}!**\nAlasan: {reason}\nJangan diulangi lagi ya! Kalo sampe 5x, kamu bakal di-kick otomatis!")
+    except:
+        pass
+    await send_audit(guild, f"⚠️ {member.mention} kena WARN {warn_count}/5 - Alasan: {reason} - Oleh: {by}")
+    if warn_count >= 5:
+        try:
+            await member.kick(reason="Warn 5x - Auto Kick")
+            await send_audit(guild, f"👢 {member.mention} AUTO-KICK karena udah WARN 5x!")
+            u["warns"] = 0
+            save()
+        except:
+            pass
+    return warn_count
+
 @tasks.loop(minutes=5)
 async def presence_loop():
     msgs = ["🔥 BOT HADIR! GAS MAIN! /start buat mulai!","✨ HADIR HADIR! Ada yang mau main minigame?","💕 AKU HADIR! /meme /daily /dating GAS!","🎮 HADIR! Bot paling energetik se-Discord!","💰 /kerja /slot /duel GAS CUAN!"]
@@ -158,6 +195,26 @@ async def on_app_command_error(i, error):
 async def on_message(msg):
     if msg.author.bot or not msg.guild:
         return
+    try:
+        low = msg.content.lower()
+        kena = False
+        for w in BAD_WORDS:
+            if w in low:
+                kena = True
+                break
+        if kena:
+            try:
+                await msg.delete()
+            except:
+                pass
+            try:
+                await msg.channel.send(f"⚠️ {msg.author.mention} Jangan ngomong kasar! Jangan diulangi lagi ya! (Warn +1)", delete_after=10)
+            except:
+                pass
+            await do_warn(msg.author, msg.guild, "Ngomong kasar - auto filter", by="Auto-Filter")
+            return
+    except:
+        pass
     try:
         u = U(msg.author.id)
         if not u["started"]:
@@ -227,7 +284,7 @@ async def ping(i:discord.Interaction):
 @bot.tree.command(name="debug", description="Cek bot sehat apa engga!")
 async def debug_cmd(i:discord.Interaction):
     total = len(DB["users"])
-    msg = f"✅ Bot SEHAT!\nPing: {int(bot.latency*1000)}ms\nTotal user: {total}\nTanggal: {today_str()}\nVersi: FINAL V3"
+    msg = f"✅ Bot SEHAT!\nPing: {int(bot.latency*1000)}ms\nTotal user: {total}\nTanggal: {today_str()}\nVersi: FINAL SUPER"
     await i.response.send_message(msg, ephemeral=True)
 
 @bot.tree.command(name="tanya", description="Tanya jawab bot! Jawab normal kayak bot biasa!")
@@ -300,6 +357,7 @@ async def profil(i:discord.Interaction):
     e.add_field(name="💬 Total Chat", value=str(u.get("total_chat",0)), inline=True)
     e.add_field(name="🎮 Mode", value=u.get("mode","energetik"), inline=True)
     e.add_field(name="🌐 Bahasa", value=u.get("lang","id"), inline=True)
+    e.add_field(name="⚠️ Warn", value=f"{u.get('warns',0)}/5", inline=True)
     e.add_field(name="💕 Dating", value=f"{u.get('dating_char') or '-'} Day {get_dating_day(i.user.id)}/10" if u.get("dating_char") else "Belum dating", inline=True)
     try:
         e.set_thumbnail(url=i.user.display_avatar.url if i.user.display_avatar else None)
@@ -313,7 +371,7 @@ async def level_cmd(i:discord.Interaction):
         await i.response.send_message(T(i.user.id,"need_start"), ephemeral=True)
         return
     u = U(i.user.id)
-    e = discord.Embed(title=f"📊 {T(i.user.id,'level')}", description=f"**Lv {u['level']}**\nXP: {u['xp']}/{need_xp(u['level'])}\n💰 {u['coin']} koin\n🔥 Streak: {u.get('streak',0)} hari\n💕 Partner: {u.get('partner') or 'Belum ada'}", color=0x00ff88)
+    e = discord.Embed(title=f"📊 {T(i.user.id,'level')}", description=f"**Lv {u['level']}**\nXP: {u['xp']}/{need_xp(u['level'])}\n💰 {u['coin']} koin\n🔥 Streak: {u.get('streak',0)} hari\n💕 Partner: {u.get('partner') or 'Belum ada'}\n⚠️ Warn: {u.get('warns',0)}/5", color=0x00ff88)
     await i.response.send_message(embed=e)
 
 @bot.tree.command(name="balance", description="Cek koin!")
@@ -820,8 +878,122 @@ async def setprefix(i:discord.Interaction, prefix: str):
 @bot.tree.command(name="info", description="Info bot!")
 async def info_cmd(i:discord.Interaction):
     rel = (datetime.now()-timedelta(days=1)).strftime("%d %B %Y")
-    e = discord.Embed(title=T(i.user.id,"info_title"), description=f"**Release Date:** {rel}\n**Pembuat:** welp_dodgeit\n**Versi:** FINAL V3 - Day 10 Dating Di Kelas\n**Mode:** Energetik / Tsundere / DereDere / Cool\n**Bahasa:** Indonesia + English\n**Fitur:** Level, Shop, Gacha, Roda, Minigame, Dating Sim Day 10 Di Kelas 0/200, Meme No Lock, Search Foto, Kerja, Slot, Duel, Pet, Trivia, dll!", color=0x7289da)
+    e = discord.Embed(title=T(i.user.id,"info_title"), description=f"**Release Date:** {rel}\n**Pembuat:** welp_dodgeit\n**Versi:** FINAL SUPER - Day 10 + Moderasi + Audit\n**Mode:** Energetik / Tsundere / DereDere / Cool\n**Bahasa:** Indonesia + English\n**Fitur:** Level, Shop, Gacha, Roda, Minigame, Dating Sim Day 10 Di Kelas 0/200, Meme No Lock, Search Foto, Kerja, Slot, Duel, Pet, Trivia, Moderasi, Audit Log, dll!", color=0x7289da)
     await i.response.send_message(embed=e)
+
+# ===== MODERASI COMMANDS =====
+@bot.tree.command(name="setaudit", description="Admin: set channel audit log!")
+async def setaudit(i:discord.Interaction, channel: discord.TextChannel):
+    if not i.user.guild_permissions.administrator:
+        await i.response.send_message("Cuma admin!", ephemeral=True)
+        return
+    G(i.guild.id)["audit_ch"] = str(channel.id)
+    save()
+    await i.response.send_message(f"✅ Audit log di-set ke {channel.mention}! Semua warn/kick/ban bakal ke-log di sana!")
+    await send_audit(i.guild, f"Audit log di-set ke {channel.mention} oleh {i.user.mention}")
+
+@bot.tree.command(name="warn", description="Admin: kasih warn! 5x auto-kick!")
+async def warn_cmd(i:discord.Interaction, user: discord.Member, alasan: str="Melanggar rules"):
+    if not i.user.guild_permissions.moderate_members:
+        await i.response.send_message("Cuma moderator / admin!", ephemeral=True)
+        return
+    if user.id == i.user.id:
+        await i.response.send_message("Ga bisa warn diri sendiri!", ephemeral=True)
+        return
+    count = await do_warn(user, i.guild, alasan, by=i.user.mention)
+    await i.response.send_message(f"⚠️ {user.mention} kena WARN {count}/5! Alasan: {alasan}")
+
+@bot.tree.command(name="warns", description="Cek berapa warn seseorang!")
+async def warns_cmd(i:discord.Interaction, user: discord.Member):
+    w = U(user.id).get("warns",0)
+    await i.response.send_message(f"⚠️ {user.mention} punya **{w}/5** warn! {5-w} lagi menuju kick!")
+
+@bot.tree.command(name="unwarn", description="Admin: hapus warn seseorang!")
+async def unwarn_cmd(i:discord.Interaction, user: discord.Member):
+    if not i.user.guild_permissions.moderate_members:
+        await i.response.send_message("Cuma moderator / admin!", ephemeral=True)
+        return
+    U(user.id)["warns"] = 0
+    save()
+    await i.response.send_message(f"✅ Warn {user.mention} di-reset jadi 0!")
+    await send_audit(i.guild, f"✅ Warn {user.mention} di-reset oleh {i.user.mention}")
+
+@bot.tree.command(name="kick", description="Admin: kick member!")
+async def kick_cmd(i:discord.Interaction, user: discord.Member, alasan: str="Melanggar rules"):
+    if not i.user.guild_permissions.kick_members:
+        await i.response.send_message("Cuma admin / yang bisa kick!", ephemeral=True)
+        return
+    try:
+        await user.send(f"Kamu di-kick dari {i.guild.name}! Alasan: {alasan}")
+    except:
+        pass
+    await user.kick(reason=alasan)
+    await i.response.send_message(f"👢 {user.mention} di-kick! Alasan: {alasan}")
+    await send_audit(i.guild, f"👢 {user.mention} di-KICK oleh {i.user.mention} - Alasan: {alasan}")
+
+@bot.tree.command(name="ban", description="Admin: ban member!")
+async def ban_cmd(i:discord.Interaction, user: discord.Member, alasan: str="Melanggar rules"):
+    if not i.user.guild_permissions.ban_members:
+        await i.response.send_message("Cuma admin / yang bisa ban!", ephemeral=True)
+        return
+    try:
+        await user.send(f"Kamu di-ban dari {i.guild.name}! Alasan: {alasan}")
+    except:
+        pass
+    await user.ban(reason=alasan)
+    await i.response.send_message(f"🔨 {user.mention} di-BAN! Alasan: {alasan}")
+    await send_audit(i.guild, f"🔨 {user.mention} di-BAN oleh {i.user.mention} - Alasan: {alasan}")
+
+@bot.tree.command(name="unban", description="Admin: unban member!")
+async def unban_cmd(i:discord.Interaction, user_id: str):
+    if not i.user.guild_permissions.ban_members:
+        await i.response.send_message("Cuma admin!", ephemeral=True)
+        return
+    try:
+        user = await bot.fetch_user(int(user_id))
+        await i.guild.unban(user)
+        await i.response.send_message(f"✅ {user.mention} di-unban!")
+        await send_audit(i.guild, f"✅ {user.mention} di-UNBAN oleh {i.user.mention}")
+    except:
+        await i.response.send_message("User ID ga ketemu / belum di-ban!", ephemeral=True)
+
+@bot.tree.command(name="timeout", description="Admin: timeout member (menit)!")
+async def timeout_cmd(i:discord.Interaction, user: discord.Member, menit: int=10, alasan: str="Timeout"):
+    if not i.user.guild_permissions.moderate_members:
+        await i.response.send_message("Cuma moderator / admin!", ephemeral=True)
+        return
+    try:
+        await user.timeout(timedelta(minutes=menit), reason=alasan)
+        await i.response.send_message(f"⏰ {user.mention} di-timeout {menit} menit! Alasan: {alasan}")
+        await send_audit(i.guild, f"⏰ {user.mention} di-TIMEOUT {menit} menit oleh {i.user.mention} - {alasan}")
+    except:
+        await i.response.send_message("Gagal timeout! Cek role bot, harus di atas role member!", ephemeral=True)
+
+@bot.tree.command(name="untimeout", description="Admin: lepas timeout!")
+async def untimeout_cmd(i:discord.Interaction, user: discord.Member):
+    if not i.user.guild_permissions.moderate_members:
+        await i.response.send_message("Cuma moderator / admin!", ephemeral=True)
+        return
+    try:
+        await user.timeout(None)
+        await i.response.send_message(f"✅ Timeout {user.mention} dilepas!")
+        await send_audit(i.guild, f"✅ Timeout {user.mention} dilepas oleh {i.user.mention}")
+    except:
+        await i.response.send_message("Gagal!", ephemeral=True)
+
+@bot.tree.command(name="audit", description="Lihat audit log terakhir!")
+async def audit_cmd(i:discord.Interaction):
+    if not i.user.guild_permissions.view_audit_log:
+        await i.response.send_message("Cuma yang bisa liat audit log!", ephemeral=True)
+        return
+    try:
+        logs = []
+        async for e in i.guild.audit_logs(limit=10):
+            logs.append(f"- {e.user} -> {e.action} | {e.target} | {e.created_at.strftime('%d/%m %H:%M')}")
+        txt = "\n".join(logs) or "Kosong!"
+        await i.response.send_message(f"📋 **AUDIT LOG SERVER (10 terakhir - Discord asli):**\n{txt}\n\nKalo mau log warn/kick/ban bot, set dulu /setaudit #channel!", ephemeral=True)
+    except:
+        await i.response.send_message("Gagal ambil audit log Discord!", ephemeral=True)
 
 # ===== DATING DDLC DAY 10 - DI KELAS - 0/200 - MAX +20/HARI =====
 DATING_CHARS = {
