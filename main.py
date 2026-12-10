@@ -1,12 +1,10 @@
-import requests
-import os
-import random
 import discord
 from discord.ext import commands
-from discord import app_commands
-import json, aiohttp, time, random, urllib.parse
+import os, json, random, time, asyncio, requests
 
-TOKEN = os.getenv("DISCORD_TOKEN")
+intents = discord.Intents.default()
+intents.message_content = True
+intents.members = True
 
 def load(f):
     try:
@@ -18,518 +16,569 @@ def save(f, d):
     with open(f, "w") as x:
         json.dump(d, x)
 
-levels = load("level.json")
-coins = load("coins.json")
-config = load("config.json")
-daily_data = load("daily.json")
-weekly_data = load("weekly.json")
-shop_data = load("shop.json")
+users = load("users.json")
+settings = load("settings.json")
+lang_db = load("lang.json")
 
-if not shop_data:
-    shop_data = {
-        "bronze": {"name": "Bronze", "price": 50, "emoji": "🥉", "level_req": 0},
-        "silver": {"name": "Silver", "price": 150, "emoji": "🥈", "level_req": 0},
-        "diamond": {"name": "Diamond", "price": 400, "emoji": "💎", "level_req": 0},
-        "legend": {"name": "LEGEND", "price": 800, "emoji": "👑", "level_req": 0},
-    }
-    save("shop.json", shop_data)
+# ===== PREFIX BISA DIGANTI =====
+def get_prefix(bot, message):
+    if message.guild:
+        gid = str(message.guild.id)
+        return settings.get(gid, {}).get("prefix", "!")
+    return "!"
 
-meme_cd = {}
-bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
+bot = commands.Bot(command_prefix=get_prefix, intents=intents)
 
-def is_level_on(gid):
-    return config.get(str(gid), {}).get("level_on", True)
-
-def is_mod(interaction):
-    return interaction.user.guild_permissions.manage_roles or interaction.user.guild_permissions.administrator
-
-def get_level(uid):
-    return levels.get(str(uid), {"level": 1})["level"]
-
-# ===== SHOP VIEW =====
-class ShopView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=60)
-        for key, v in shop_data.items():
-            lvl = v.get("level_req", 0)
-            label = f"{v['emoji']} {v['name']} - {v['price']}"
-            if lvl > 0:
-                label += f" (Lv {lvl})"
-            btn = discord.ui.Button(label=label, style=discord.ButtonStyle.primary, custom_id=key)
-            btn.callback = self.buy_callback
-            self.add_item(btn)
-    async def buy_callback(self, interaction: discord.Interaction):
-        item = interaction.data["custom_id"]
-        v = shop_data.get(item)
-        if not v:
-            await interaction.response.send_message("Item udah dihapus!", ephemeral=True)
-            return
-        nama = v["name"]
-        harga = v["price"]
-        lvl_req = v.get("level_req", 0)
-        u = str(interaction.user.id)
-        lvl_user = get_level(u)
-        if lvl_user < lvl_req:
-            await interaction.response.send_message(f"Level lu masih {lvl_user}! Role ini butuh **Level {lvl_req}** dulu 🔒\nChat terus biar naik level!", ephemeral=True)
-            return
-        k = coins.get(u, 0)
-        if k < harga:
-            await interaction.response.send_message(f"Koin kurang! Punya {k}, butuh {harga}", ephemeral=True)
-            return
-        role = discord.utils.get(interaction.guild.roles, name=nama)
-        if not role:
-            await interaction.response.send_message(f"Role `{nama}` belum dibikin di server! Suruh MOD bikin dulu.", ephemeral=True)
-            return
-        if role in interaction.user.roles:
-            await interaction.response.send_message(f"Lu udah punya role {nama}!", ephemeral=True)
-            return
-        coins[u] -= harga
-        save("coins.json", coins)
-        await interaction.user.add_roles(role)
-        await interaction.response.send_message(f"Beli {nama} berhasil! 🎉", ephemeral=True)
-
-# ===== MEME VIEW =====
-MEME_MAP = {
-    "indonesia": ["memeindonesia", "indonesia", "dankmemesindonesia", "meme"],
-    "dark": ["darkmemes", "darkhumor", "dankdarkmemes"],
-    "absurd": ["absurdmemes", "surrealmemes", "deepfriedmemes"],
-    "random": ["memes", "dankmemes", "funny"],
-    "gaming": ["gamingmemes", "gamememes"],
-    "hewan": ["catmemes", "dogmemes", "animalmemes"],
-    "anime": ["animemes", "animememes", "goodanimemes"],
-    "relate": ["relatablememes", "me_irl", "teenagers"],
+LANG = {
+    "id": {"ping": "Ping lu: {ms}ms 🏓", "balance": "Koin lu: {c} 🪙", "daily": "Dapet +{c} koin! 🪙", "weekly": "Dapet +50 koin! 🪙", "already": "Udah claim! Coba lagi {h} jam lagi ⏰", "levelup": "🎉 LEVEL UP! {mention} naik ke Level {lvl}! +20 koin 🪙"},
+    "en": {"ping": "Your ping: {ms}ms 🏓", "balance": "Your coins: {c} 🪙", "daily": "Got +{c} coins! 🪙", "weekly": "Got +50 coins! 🪙", "already": "Already claimed! Try again in {h}h ⏰", "levelup": "🎉 LEVEL UP! {mention} to Level {lvl}! +20 coins 🪙"}
 }
+def T(uid, key, **kw):
+    l = lang_db.get(str(uid), "id")
+    return LANG[l][key].format(**kw)
 
-class MemeView(discord.ui.View):
-    def __init__(self, author_id):
-        super().__init__(timeout=60)
-        self.author_id = author_id
-        self.tema = "indonesia"
-        self.jumlah = 1
-        tema_select = discord.ui.Select(
-            placeholder="1. Pilih Tema Meme 👇",
-            options=[
-                discord.SelectOption(label="🇮🇩 Indonesia", value="indonesia", description="Meme Indo, relatable bet"),
-                discord.SelectOption(label="🌑 Dark", value="dark", description="Dark humor, yg kuat aja"),
-                discord.SelectOption(label="🌀 Absurd", value="absurd", description="Meme ngawur, ga jelas"),
-                discord.SelectOption(label="🌍 Random", value="random", description="Meme luar random"),
-                discord.SelectOption(label="🎮 Gaming", value="gaming", description="Meme game"),
-                discord.SelectOption(label="🐱 Hewan", value="hewan", description="Kucing anjing lucu"),
-                discord.SelectOption(label="🍥 Anime", value="anime", description="Meme anime"),
-                discord.SelectOption(label="😭 Relate", value="relate", description="Meme relate anak muda"),
-            ]
-        )
-        tema_select.callback = self.tema_callback
-        self.add_item(tema_select)
-        jumlah_select = discord.ui.Select(
-            placeholder="2. Mau berapa meme? (1-10)",
-            options=[discord.SelectOption(label=f"{i} Meme", value=str(i)) for i in range(1, 11)]
-        )
-        jumlah_select.callback = self.jumlah_callback
-        self.add_item(jumlah_select)
-        kirim_btn = discord.ui.Button(label="🚀 KIRIM MEME", style=discord.ButtonStyle.success)
-        kirim_btn.callback = self.kirim_callback
-        self.add_item(kirim_btn)
-    async def tema_callback(self, interaction: discord.Interaction):
-        if interaction.user.id != self.author_id:
-            await interaction.response.send_message("Ini punya orang lain!", ephemeral=True)
-            return
-        self.tema = interaction.data["values"][0]
-        await interaction.response.send_message(f"Tema dipilih: **{self.tema}** ✅", ephemeral=True)
-    async def jumlah_callback(self, interaction: discord.Interaction):
-        if interaction.user.id != self.author_id:
-            await interaction.response.send_message("Ini punya orang lain!", ephemeral=True)
-            return
-        self.jumlah = int(interaction.data["values"][0])
-        await interaction.response.send_message(f"Jumlah dipilih: **{self.jumlah}** ✅", ephemeral=True)
-    async def kirim_callback(self, interaction: discord.Interaction):
-        if interaction.user.id != self.author_id:
-            await interaction.response.send_message("Ini punya orang lain!", ephemeral=True)
-            return
-        u = str(interaction.user.id)
-        now = time.time()
-        last = meme_cd.get(u, 0)
-        if now - last < 10:
-            sisa = int(10 - (now - last))
-            await interaction.response.send_message(f"Santai woi! Tunggu **{sisa} detik** lagi ⏳", ephemeral=True)
-            return
-        meme_cd[u] = now
-        await interaction.response.defer()
-        subs = MEME_MAP.get(self.tema, ["memes"])
-        urls = []
-        async with aiohttp.ClientSession() as s:
-            for _ in range(self.jumlah):
-                sub = random.choice(subs)
-                try:
-                    async with s.get(f"https://meme-api.com/gimme/{sub}") as r:
-                        d = await r.json()
-                        if d.get("url"):
-                            urls.append((d.get("title", "Meme"), d.get("url")))
-                except:
-                    pass
-        if not urls:
-            await interaction.followup.send("Gagal ngambil meme, coba lagi!")
-            return
-        for title, url in urls:
-            embed = discord.Embed(title=f"😂 {title[:100]}", color=0xFF4500)
-            embed.set_image(url=url)
-            embed.set_footer(text=f"Tema: {self.tema} | /meme lagi buat pilih lain")
-            await interaction.followup.send(embed=embed)
+def get_user(uid):
+    uid = str(uid)
+    if uid not in users:
+        users[uid] = {"xp": 0, "level": 1, "coins": 0, "daily": 0, "weekly": 0, "boost_until": 0, "voted": False, "kills": 0, "nyamuk": 0, "quest_done": 0, "roda": 0}
+    return users[uid]
+
+def need_xp(level):
+    return 100 + (level - 1) * 80 + (level * level * 5)
+
+PRESENCE_LIST = ["🔥 /tanya | Tanya AI apa aja!", "⚔️ /minigame | Bunuh zombie!", "🪙 /daily | Claim koin!", "🏆 /leaderboard | Siapa paling GG?", "🛒 /shop2 | Shop tombol!", "🦟 /nyamuk | Tepok nyamuk RNG!", "🎲 /dice | 1% DOUBLE!", "🎡 /roda | 3% Custom Role!", "💎 /rank2 | Rank bludak!", "🎮 Epic RPG Bot - Gas main!"]
 
 @bot.event
 async def on_ready():
-    print("Bot online!")
+    print(f"Logged in as {bot.user} - ONLINE 🔥")
     await bot.tree.sync()
+    while True:
+        for text in PRESENCE_LIST:
+            await bot.change_presence(activity=discord.Game(name=text), status=discord.Status.online)
+            await asyncio.sleep(12)
 
 @bot.event
 async def on_message(m):
     if m.author.bot:
         return
-    if m.guild and not is_level_on(m.guild.id):
+    gid = str(m.guild.id) if m.guild else "dm"
+    if settings.get(gid, {}).get("level_off"):
         await bot.process_commands(m)
         return
-    u = str(m.author.id)
-    if u not in levels:
-        levels[u] = {"xp": 0, "level": 1}
-    if u not in coins:
-        coins[u] = 0
-    levels[u]["xp"] += 10
-    need = levels[u]["level"] * 100
-    if levels[u]["xp"] >= need:
-        levels[u]["level"] += 1
-        levels[u]["xp"] = 0
-        coins[u] += 20
-        save("level.json", levels)
-        save("coins.json", coins)
-        embed = discord.Embed(title="🎉 LEVEL UP!", description=f"<@{m.author.id}> naik ke level **{levels[u]['level']}**! +20 koin", color=0xFFD700)
-        await m.channel.send(embed=embed)
-    save("level.json", levels)
-    save("coins.json", coins)
+    u = get_user(m.author.id)
+    mult = 1.2 if time.time() < u.get("boost_until", 0) else 1.0
+    u["xp"] += int(random.randint(8, 15) * mult)
+    while u["xp"] >= need_xp(u["level"]):
+        u["xp"] -= need_xp(u["level"])
+        u["level"] += 1
+        u["coins"] += 20
+        e = discord.Embed(title="🎉 LEVEL UP!", description=T(m.author.id, "levelup", mention=m.author.mention, lvl=u["level"]), color=0x9b59b6)
+        e.add_field(name="Level Baru", value=f"**{u['level']}**", inline=True)
+        e.add_field(name="Bonus", value="+20 koin 🪙", inline=True)
+        e.add_field(name="XP Next", value=f"{need_xp(u['level'])} XP", inline=True)
+        e.set_thumbnail(url=m.author.display_avatar.url)
+        await m.channel.send(embed=e)
+    save("users.json", users)
     await bot.process_commands(m)
 
-# ===== INFO - UDAH DIPERBARUI =====
-@bot.tree.command(name="info")
-async def info(interaction: discord.Interaction):
-    embed = discord.Embed(title="🤖 INFO BOT", description="Bot seru-seruan buat server ini! Makin panjang makin sukses 🔥", color=0x5865F2)
-    embed.set_thumbnail(url=bot.user.display_avatar.url)
-    embed.add_field(name="📅 Release Date", value="10 Desember 2026", inline=False)
-    embed.add_field(name="👑 Owner", value=f"<@{interaction.guild.owner_id}>" if interaction.guild else "Owner Server", inline=True)
-    embed.add_field(name="📊 Version", value="v3.0 FINAL + CUSTOM SHOP", inline=True)
-    embed.add_field(name="💰 Ekonomi & Level", value="`/balance` - Liat koin lu\n`/rank` - Liat level + XP lu\n`/daily` - Claim +30 koin (24 jam sekali)\n`/weekly` - Claim +200 koin (7 hari sekali)\n`/leaderboard` - Top 5 orang terkaya\n`/dice <bet>` - Judi! 80% kalah, 19% balik modal, 1% jackpot x2", inline=False)
-    embed.add_field(name="🛒 Shop Role - Bisa Custom!", value="`/shop` - Beli role pake koin, tinggal klik tombol\n`/addshop @role <harga>` - Tambah role baru ke shop\n`/editshop <nama>` - Edit shop: ganti nama (contoh: Silver -> Konglo), harga, emoji, minimal level\n`/removeshop <nama>` - Hapus role dari shop\n\n**Contoh edit:**\n`/editshop nama:Silver nama_baru:Konglo` -> Role Silver beneran keganti jadi Konglo!\n`/editshop nama:Silver level_baru:20` -> Cuma level 20+ yang bisa beli!", inline=False)
-    embed.add_field(name="😂 Hiburan", value="`/meme` - Pilih tema (Indo, Dark, Absurd, dll) + jumlah 1-10, cooldown 10 detik\n`/gambar <cari>` - Cari foto dari internet, contoh: `/gambar kucing`", inline=False)
-    embed.add_field(name="🛠️ Buat MOD doang", value="`/togglelevel ON/OFF` - Nyalain/matiin XP\n`/setlevel @user <level>` - Edit level orang\n`/givecoins @user <jumlah>` - Kasih koin instant (bisa minus)\n`/addshop` / `/editshop` / `/removeshop` - Atur shop", inline=False)
-    embed.add_field(name="📝 Lainnya", value="`/ping` - Cek bot nyala apa engga\n`/info` - Buka menu ini lagi", inline=False)
-    embed.set_footer(text="Ketik / buat liat semua command | Have fun!")
-    await interaction.response.send_message(embed=embed)
+# ===== SETPREFIX =====
+@bot.tree.command(name="setprefix", description="Ganti prefix server ini! Contoh: /setprefix prefix:?")
+async def setprefix(interaction: discord.Interaction, prefix: str):
+    if not interaction.user.guild_permissions.administrator:
+        await interaction.response.send_message("❌ Cuma admin yang bisa ganti prefix!", ephemeral=True)
+        return
+    if len(prefix) != 1:
+        await interaction.response.send_message("❌ Prefix harus 1 karakter aja! Contoh: `!` `?` `.` `,`", ephemeral=True)
+        return
+    if prefix == "/":
+        await interaction.response.send_message("❌ `/` udah dipake buat slash command! Pilih yang lain, contoh `!` `?` `.`", ephemeral=True)
+        return
+    gid = str(interaction.guild.id)
+    if gid not in settings:
+        settings[gid] = {}
+    old = settings[gid].get("prefix", "!")
+    settings[gid]["prefix"] = prefix
+    save("settings.json", settings)
+    e = discord.Embed(title="⚙️ PREFIX DIGANTI! ✅", description=f"Prefix lama: `{old}`\nPrefix baru: **`{prefix}`**\n\nSekarang ketik:\n`{prefix}ping` `{prefix}daily` `{prefix}balance`\n\nSlash command tetap `/` ya!", color=0x00ff00)
+    e.set_footer(text=f"Diganti oleh {interaction.user.display_name}")
+    await interaction.response.send_message(embed=e)
 
-@bot.tree.command(name="ping")
+@bot.tree.command(name="prefix", description="Lihat prefix server ini apa")
+async def cekprefix(interaction: discord.Interaction):
+    gid = str(interaction.guild.id)
+    pref = settings.get(gid, {}).get("prefix", "!")
+    await interaction.response.send_message(f"Prefix server ini: **`{pref}`**\nContoh: `{pref}ping` `{pref}daily`\nGanti: `/setprefix prefix:?`")
+
+# ===== PREFIX COMMANDS =====
+@bot.command(name="ping")
+async def ping_prefix(ctx):
+    await ctx.send(f"🏓 Pong! Ping lu: {round(bot.latency*1000)}ms")
+
+@bot.command(name="balance")
+async def balance_prefix(ctx):
+    u = get_user(ctx.author.id)
+    await ctx.send(f"💰 Koin lu: **{u['coins']}** 🪙 | Level **{u['level']}**")
+
+@bot.command(name="daily")
+async def daily_prefix(ctx):
+    u = get_user(ctx.author.id)
+    now = time.time()
+    if now - u.get("daily", 0) < 86400:
+        await ctx.send("Udah claim daily!")
+        return
+    amt = random.randint(5, 30)
+    u["daily"] = now
+    u["coins"] += amt
+    save("users.json", users)
+    await ctx.send(f"🎁 Daily! +{amt} koin! 🪙")
+
+@bot.command(name="rank")
+async def rank_prefix(ctx):
+    u = get_user(ctx.author.id)
+    await ctx.send(f"🏆 Rank lu: Lv **{u['level']}** | XP **{u['xp']}** | Koin **{u['coins']}** 🪙")
+
+# ===== SLASH COMMANDS =====
+@bot.tree.command(name="ping", description="Cek ping lu berapa ms")
 async def ping(interaction: discord.Interaction):
-    await interaction.response.send_message(embed=discord.Embed(title="🏓 Pong!", description="Bot nyala!", color=0x00FF00))
+    await interaction.response.defer()
+    ms = round(bot.latency * 1000)
+    e = discord.Embed(title="🏓 PONG!", color=0x2ecc71)
+    e.add_field(name="Ping Lu", value=f"**{ms}ms**", inline=True)
+    e.add_field(name="Status", value="🟢 Cepet!" if ms < 150 else "🟡 Lumayan" if ms < 300 else "🔴 Ngelag!", inline=False)
+    e.set_footer(text=f"Diminta oleh {interaction.user.display_name}")
+    await interaction.followup.send(embed=e)
 
-@bot.tree.command(name="balance")
-async def balance(interaction: discord.Interaction):
-    u = str(interaction.user.id)
-    k = coins.get(u, 0)
-    embed = discord.Embed(title="💰 Dompet Lu", description=f"**{k} koin**", color=0xFFD700)
-    embed.set_author(name=interaction.user.display_name, icon_url=interaction.user.display_avatar.url)
-    await interaction.response.send_message(embed=embed)
-
-@bot.tree.command(name="rank")
-async def rank(interaction: discord.Interaction):
-    u = str(interaction.user.id)
-    d = levels.get(u, {"xp": 0, "level": 1})
-    k = coins.get(u, 0)
-    need = d["level"] * 100
-    embed = discord.Embed(title="📊 Rank Lu", color=0x5865F2)
-    embed.add_field(name="Level", value=f"{d['level']}", inline=True)
-    embed.add_field(name="XP", value=f"{d['xp']} / {need}", inline=True)
-    embed.add_field(name="Koin", value=f"{k}", inline=True)
-    embed.set_author(name=interaction.user.display_name, icon_url=interaction.user.display_avatar.url)
-    await interaction.response.send_message(embed=embed)
-
-# ===== SHOP CUSTOM + EDIT NAMA BENERAN =====
-@bot.tree.command(name="shop")
-async def shop(interaction: discord.Interaction):
-    if not shop_data:
-        await interaction.response.send_message("Shop masih kosong! Suruh MOD /addshop dulu", ephemeral=True)
-        return
-    embed = discord.Embed(title="🛒 SHOP ROLE", description="Klik tombol di bawah buat beli! Yang ada 🔒 harus naik level dulu.", color=0xFF00FF)
-    for k, v in shop_data.items():
-        lvl = v.get("level_req", 0)
-        lock = f" | 🔒 Lv {lvl}" if lvl > 0 else " | Bebas"
-        embed.add_field(name=f"{v['emoji']} {v['name']}", value=f"{v['price']} koin{lock}", inline=True)
-    await interaction.response.send_message(embed=embed, view=ShopView())
-
-@bot.tree.command(name="addshop")
-@app_commands.describe(role="Role yang mau dijual", harga="Harga koinnya", emoji="Emoji buat shop", level="Minimal level buat beli (0 = bebas)")
-async def addshop(interaction: discord.Interaction, role: discord.Role, harga: int, emoji: str = "🎖️", level: int = 0):
-    if not is_mod(interaction):
-        await interaction.response.send_message("Lu bukan MOD!", ephemeral=True)
-        return
-    if harga <= 0:
-        await interaction.response.send_message("Harga harus lebih dari 0!", ephemeral=True)
-        return
-    key = role.name.lower().replace(" ", "_")
-    shop_data[key] = {"name": role.name, "price": harga, "emoji": emoji, "level_req": level}
-    save("shop.json", shop_data)
-    embed = discord.Embed(title="✅ ROLE DITAMBAH KE SHOP", description=f"{emoji} **{role.name}** - {harga} koin\nMinimal Level: {level if level>0 else 'Bebas'}\nSekarang orang bisa beli lewat `/shop`!", color=0x00FF00)
-    await interaction.response.send_message(embed=embed)
-
-@bot.tree.command(name="editshop")
-@app_commands.describe(nama="Nama role lama (yang di shop)", nama_baru="Ganti nama jadi apa? Contoh: Konglo", harga_baru="Ganti harga jadi berapa?", emoji_baru="Ganti emoji jadi apa?", level_baru="Ganti minimal level jadi berapa? (0 = bebas)")
-async def editshop(interaction: discord.Interaction, nama: str, nama_baru: str = None, harga_baru: int = None, emoji_baru: str = None, level_baru: int = None):
-    if not is_mod(interaction):
-        await interaction.response.send_message("Lu bukan MOD!", ephemeral=True)
-        return
-    key = nama.lower().replace(" ", "_")
-    found = None
-    if key in shop_data:
-        found = key
-    else:
-        for k, v in shop_data.items():
-            if v["name"].lower() == nama.lower():
-                found = k
-                break
-    if not found:
-        await interaction.response.send_message(f"Role `{nama}` ga ada di shop! Cek `/shop` dulu", ephemeral=True)
-        return
-    old_name = shop_data[found]["name"]
-    # GANTI NAMA ROLE DI DISCORD NYA JUGA
-    if nama_baru:
-        role_asli = discord.utils.get(interaction.guild.roles, name=old_name)
-        if role_asli:
-            try:
-                await role_asli.edit(name=nama_baru)
-            except:
-                await interaction.response.send_message("Gagal ganti nama role di Discord! Cek posisi role bot, harus di atas role yang mau diganti.", ephemeral=True)
+@bot.tree.command(name="tanya", description="Tanya apa aja ke AI!")
+async def tanya(interaction: discord.Interaction, pertanyaan: str):
+    await interaction.response.defer()
+    async with interaction.channel.typing():
+        try:
+            headers = {"Authorization": f"Bearer {os.getenv('GROQ_API_KEY')}", "Content-Type": "application/json"}
+            lang = lang_db.get(str(interaction.user.id), "id")
+            sys = "Kamu bot Discord energetik, lucu, gaul. Jawab pake bahasa Indonesia gaul." if lang == "id" else "You are an energetic funny Discord bot. Answer in English."
+            data = {"model": "openai/gpt-oss-120b", "messages": [{"role": "system", "content": sys}, {"role": "user", "content": pertanyaan}]}
+            res = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=data, timeout=20).json()
+            if "choices" not in res:
+                await interaction.followup.send(f"Error Groq: {res}")
                 return
-        shop_data[nama_baru.lower().replace(" ", "_")] = shop_data.pop(found)
-        found = nama_baru.lower().replace(" ", "_")
-        shop_data[found]["name"] = nama_baru
-    if harga_baru is not None:
-        shop_data[found]["price"] = harga_baru
-    if emoji_baru:
-        shop_data[found]["emoji"] = emoji_baru
-    if level_baru is not None:
-        shop_data[found]["level_req"] = level_baru
-    save("shop.json", shop_data)
-    v = shop_data[found]
-    embed = discord.Embed(title="✏️ SHOP DIEDIT!", description=f"**Dari:** {old_name}\n**Jadi:** {v['emoji']} {v['name']} - {v['price']} koin, Lv {v.get('level_req',0)}\n\nRole di server juga udah keganti! Cek `/shop` sekarang!", color=0xFFD700)
-    await interaction.response.send_message(embed=embed)
+            e = discord.Embed(title=f"🤖 Tanya: {pertanyaan[:80]}", description=res['choices'][0]['message']['content'][:2000], color=0x3498db)
+            e.set_footer(text=f"Ditanya oleh {interaction.user.display_name}")
+            await interaction.followup.send(embed=e)
+        except Exception as e:
+            await interaction.followup.send(f"Error: {e}")
 
-@bot.tree.command(name="removeshop")
-@app_commands.describe(nama="Nama role yang mau dihapus dari shop")
-async def removeshop(interaction: discord.Interaction, nama: str):
-    if not is_mod(interaction):
-        await interaction.response.send_message("Lu bukan MOD!", ephemeral=True)
+@bot.tree.command(name="bahasa", description="Pilih bahasa: id / en")
+async def bahasa(interaction: discord.Interaction, pilihan: str):
+    pilihan = pilihan.lower()
+    if pilihan not in ["id", "en", "indonesia", "english"]:
+        await interaction.response.send_message("Pilih: `id` atau `en`")
         return
-    key = nama.lower().replace(" ", "_")
-    if key not in shop_data:
-        found = None
-        for k, v in shop_data.items():
-            if v["name"].lower() == nama.lower():
-                found = k
-                break
-        if not found:
-            await interaction.response.send_message(f"Role `{nama}` ga ada di shop!", ephemeral=True)
-            return
-        key = found
-    del shop_data[key]
-    save("shop.json", shop_data)
-    await interaction.response.send_message(f"Role `{nama}` udah dihapus dari shop! ✅")
+    final = "id" if pilihan in ["id", "indonesia"] else "en"
+    lang_db[str(interaction.user.id)] = final
+    save("lang.json", lang_db)
+    await interaction.response.send_message("✅ Bahasa diganti ke Indonesia!" if final == "id" else "✅ Language changed to English!")
 
-@bot.tree.command(name="leaderboard")
-async def leaderboard(interaction: discord.Interaction):
-    top = sorted(coins.items(), key=lambda x: x[1], reverse=True)[:5]
-    embed = discord.Embed(title="🏆 LEADERBOARD KOIN", color=0xFFD700)
-    txt = ""
-    for i, (uid, k) in enumerate(top, 1):
-        txt += f"{i}. <@{uid}> - {k} koin\n"
-    embed.description = txt if txt else "Belum ada yang punya koin!"
-    await interaction.response.send_message(embed=embed)
+@bot.tree.command(name="level", description="Cek level & XP lu")
+async def level(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    need = need_xp(u["level"])
+    pct = int(u["xp"]/need*10)
+    bar = "█" * pct + "░" * (10 - pct)
+    boost = "⚡ BOOST 1.2x AKTIF!" if time.time() < u.get("boost_until", 0) else "No boost"
+    e = discord.Embed(title=f"⚔️ LEVEL - {interaction.user.display_name}", color=0x9b59b6)
+    e.add_field(name="Level", value=f"**{u['level']}**", inline=True)
+    e.add_field(name="XP", value=f"**{u['xp']} / {need}**", inline=True)
+    e.add_field(name="Progress", value=f"`{bar}` {int(u['xp']/need*100)}%", inline=False)
+    e.add_field(name="Koin", value=f"{u['coins']} 🪙", inline=True)
+    e.add_field(name="Boost", value=boost, inline=True)
+    e.add_field(name="Total Kill", value=f"{u.get('kills',0)} monster", inline=True)
+    e.set_thumbnail(url=interaction.user.display_avatar.url)
+    await interaction.response.send_message(embed=e)
 
-@bot.tree.command(name="daily")
+@bot.tree.command(name="rank", description="Lihat rank card lu")
+async def rank(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    all_sorted = sorted(users.items(), key=lambda x: (x[1]["level"], x[1]["xp"]), reverse=True)
+    ids = [x[0] for x in all_sorted]
+    pos = ids.index(str(interaction.user.id)) + 1 if str(interaction.user.id) in ids else 999
+    medal = "🥇" if pos == 1 else "🥈" if pos == 2 else "🥉" if pos == 3 else "🏅"
+    e = discord.Embed(title=f"{medal} RANK #{pos} - {interaction.user.display_name}", description=f"Level **{u['level']}** | XP **{u['xp']}** | Koin **{u['coins']}** 🪙\nKill: **{u.get('kills',0)}** | Nyamuk: **{u.get('nyamuk',0)}**", color=0xf1c40f)
+    e.set_thumbnail(url=interaction.user.display_avatar.url)
+    await interaction.response.send_message(embed=e)
+
+@bot.tree.command(name="profile", description="Lihat profile lengkap lu")
+async def profile(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    e = discord.Embed(title=f"👤 PROFILE - {interaction.user.display_name}", color=0xe67e22)
+    e.add_field(name="⚔️ Level", value=u["level"], inline=True)
+    e.add_field(name="✨ XP", value=f"{u['xp']} / {need_xp(u['level'])}", inline=True)
+    e.add_field(name="🪙 Koin", value=u["coins"], inline=True)
+    e.add_field(name="🧟 Kill", value=u.get("kills", 0), inline=True)
+    e.add_field(name="🦟 Nyamuk", value=u.get("nyamuk", 0), inline=True)
+    e.add_field(name="🎯 Quest", value=u.get("quest_done", 0), inline=True)
+    e.set_thumbnail(url=interaction.user.display_avatar.url)
+    await interaction.response.send_message(embed=e)
+
+@bot.tree.command(name="balance", description="Lihat koin lu")
+async def balance(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    e = discord.Embed(title=f"💰 BALANCE - {interaction.user.display_name}", description=f"Koin lu: **{u['coins']}** 🪙\nLevel: **{u['level']}**", color=0x2ecc71)
+    await interaction.response.send_message(embed=e)
+
+@bot.tree.command(name="shop", description="Lihat shop Epic RPG")
+async def shop(interaction: discord.Interaction):
+    e = discord.Embed(title="🛒 EPIC SHOP", description="Belanja pake koin! 💰", color=0xe74c3c)
+    e.add_field(name="🎭 ROLES", value="🥉 Bronze - 50 koin\n🥈 Silver - 150 koin\n💎 Diamond - 400 koin\n👑 LEGEND - 800 koin", inline=False)
+    e.add_field(name="🧪 POTION", value="⚡ XP Potion 1.2x (1 jam) - 100 koin\n🔥 Mega Potion 1.5x (30 menit) - 150 koin\n*Harus vote dulu!*", inline=False)
+    e.add_field(name="Cara Beli", value="`/buy item:bronze` atau pake `/shop2` buat tombol!", inline=False)
+    await interaction.response.send_message(embed=e)
+
+@bot.tree.command(name="buy", description="Beli dari shop")
+async def buy(interaction: discord.Interaction, item: str):
+    await buy_logic(interaction, item.lower(), ephemeral=False)
+
+async def buy_logic(interaction, item, ephemeral=True):
+    u = get_user(interaction.user.id)
+    SHOP = {"bronze": 50, "silver": 150, "diamond": 400, "legend": 800, "potion": 100, "mega": 150, "charm": 75, "shield": 60}
+    if item not in SHOP:
+        await interaction.response.send_message("Item ga ada! Cek /shop!", ephemeral=ephemeral)
+        return
+    if item in ["potion", "mega"] and not u.get("voted"):
+        await interaction.response.send_message("⚠️ Vote dulu! /vote", ephemeral=ephemeral)
+        return
+    if u["coins"] < SHOP[item]:
+        await interaction.response.send_message(f"Koin kurang! Punya {u['coins']}, butuh {SHOP[item]}", ephemeral=ephemeral)
+        return
+    u["coins"] -= SHOP[item]
+    if item == "potion":
+        u["boost_until"] = time.time() + 3600
+        save("users.json", users)
+        await interaction.response.send_message("🧪 Potion aktif! XP 1.2x 1 jam! ⚡", ephemeral=ephemeral)
+        return
+    if item == "mega":
+        u["boost_until"] = time.time() + 1800
+        save("users.json", users)
+        await interaction.response.send_message("🔥 MEGA Potion aktif! XP 1.5x 30 menit!", ephemeral=ephemeral)
+        return
+    if item in ["charm", "shield"]:
+        save("users.json", users)
+        await interaction.response.send_message(f"✅ Beli {item} berhasil!", ephemeral=ephemeral)
+        return
+    role_name = {"bronze": "Bronze", "silver": "Silver", "diamond": "Diamond", "legend": "LEGEND"}[item]
+    role = discord.utils.get(interaction.guild.roles, name=role_name)
+    if not role:
+        await interaction.response.send_message("Role belum dibikin di server!", ephemeral=ephemeral)
+        return
+    await interaction.user.add_roles(role)
+    save("users.json", users)
+    await interaction.response.send_message(f"🎉 Beli {role_name} berhasil!", ephemeral=ephemeral)
+
+@bot.tree.command(name="vote", description="Vote bot buat buka potion")
+async def vote(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    u["voted"] = True
+    u["coins"] += 10
+    save("users.json", users)
+    await interaction.response.send_message("🗳️ Makasih udah vote! +10 koin! Sekarang bisa beli potion!")
+
+@bot.tree.command(name="daily", description="Claim koin harian RNG 5-30")
 async def daily(interaction: discord.Interaction):
-    u = str(interaction.user.id)
+    u = get_user(interaction.user.id)
     now = time.time()
-    last = daily_data.get(u, 0)
-    cd = 86400
-    if now - last < cd:
-        sisa = int((cd - (now - last)) / 3600)
-        sisa_m = int(((cd - (now - last)) % 3600) / 60)
-        await interaction.response.send_message(f"Udah claim! Lagi **{sisa} jam {sisa_m} menit** lagi ⏰", ephemeral=True)
+    if now - u.get("daily", 0) < 86400:
+        sisa = int((86400 - (now - u["daily"])) / 3600)
+        await interaction.response.send_message(T(interaction.user.id, "already", h=sisa))
         return
-    daily_data[u] = now
-    coins[u] = coins.get(u, 0) + 30
-    save("daily.json", daily_data)
-    save("coins.json", coins)
-    await interaction.response.send_message(embed=discord.Embed(title="🎁 DAILY", description="+30 koin!", color=0x00FF00))
+    amt = random.randint(5, 30)
+    bonus = random.choice([0, 0, 0, 5, 10])
+    total = amt + bonus
+    u["daily"] = now
+    u["coins"] += total
+    save("users.json", users)
+    e = discord.Embed(title="🎁 DAILY REWARD!", description=f"Dapet **+{amt}** + Bonus **+{bonus}** = **+{total} koin!** 🪙", color=0xf1c40f)
+    await interaction.response.send_message(embed=e)
 
-@bot.tree.command(name="weekly")
+@bot.tree.command(name="weekly", description="Claim 50 koin mingguan")
 async def weekly(interaction: discord.Interaction):
-    u = str(interaction.user.id)
+    u = get_user(interaction.user.id)
     now = time.time()
-    last = weekly_data.get(u, 0)
-    cd = 604800
-    if now - last < cd:
-        sisa_hari = int((cd - (now - last)) / 86400)
-        sisa_jam = int(((cd - (now - last)) % 86400) / 3600)
-        await interaction.response.send_message(f"Udah claim! Lagi **{sisa_hari} hari {sisa_jam} jam** lagi ⏰", ephemeral=True)
+    if now - u.get("weekly", 0) < 604800:
+        sisa = int((604800 - (now - u["weekly"])) / 86400)
+        await interaction.response.send_message(f"Udah claim weekly! Coba lagi {sisa} hari lagi!")
         return
-    weekly_data[u] = now
-    coins[u] = coins.get(u, 0) + 200
-    save("weekly.json", weekly_data)
-    save("coins.json", coins)
-    await interaction.response.send_message(embed=discord.Embed(title="🎁 WEEKLY", description="+200 koin!", color=0xFFD700))
+    u["weekly"] = now
+    u["coins"] += 50
+    save("users.json", users)
+    await interaction.response.send_message("🎁 WEEKLY! +50 koin! 🪙")
 
-@bot.tree.command(name="dice")
-@app_commands.describe(bet="Jumlah koin yang mau dipertaruhkan")
-async def dice(interaction: discord.Interaction, bet: int):
-    u = str(interaction.user.id)
-    k = coins.get(u, 0)
-    if bet <= 0:
-        await interaction.response.send_message("Betnya harus lebih dari 0!", ephemeral=True)
+@bot.tree.command(name="quest", description="Ambil quest harian!")
+async def quest(interaction: discord.Interaction):
+    quests = ["Bunuh 1 zombie di /minigame", "Tepok nyamuk di /nyamuk", "Chat 10x", "Claim daily"]
+    await interaction.response.send_message(f"📜 QUEST HARIAN: {random.choice(quests)}\nSelesaikan buat +15 koin!")
+
+MEME_SUBS = {"indonesia": ["dankmemesindo", "memekocak"], "jepang": ["Animemes", "animememes"], "amerika": ["memes", "dankmemes"], "korea": ["koreanmemes"], "inggris": ["BritishMemes", "memes"], "global": ["memes", "dankmemes", "wholesomememes"]}
+
+@bot.tree.command(name="meme", description="Meme - pilih region, kategori, jumlah!")
+async def meme(interaction: discord.Interaction, region: str = "indonesia", kategori: str = "random", jumlah: int = 1):
+    await interaction.response.defer()
+    sub = random.choice(MEME_SUBS.get(region.lower(), MEME_SUBS["indonesia"]))
+    jumlah = max(1, min(jumlah, 5))
+    out = []
+    for i in range(jumlah):
+        try:
+            r = requests.get(f"https://meme-api.com/gimme/{sub}", timeout=10).json()
+            out.append(f"**{i+1}. {region.upper()} | {kategori.upper()}**\n{r.get('url')}")
+        except:
+            out.append("Gagal load meme 😭")
+    await interaction.followup.send(f"😂 MEME {region.upper()} - {kategori.upper()}\n\n" + "\n\n".join(out) + "\n\nKategori: absurd, cringe, dark, random, wholesome\nRegion: indonesia, jepang, amerika, korea, inggris, global")
+
+@bot.tree.command(name="leaderboard", description="Top 10 Level & Koin")
+async def leaderboard(interaction: discord.Interaction):
+    top = sorted(users.items(), key=lambda x: (x[1]["level"], x[1]["coins"]), reverse=True)[:10]
+    txt = "**🏆 LEADERBOARD - TOP 10:**\n\n"
+    medals = ["🥇", "🥈", "🥉", "4.", "5.", "6.", "7.", "8.", "9.", "10."]
+    for i, (uid, d) in enumerate(top):
+        txt += f"{medals[i]} <@{uid}> - Lv **{d['level']}** | {d['coins']} koin | {d.get('kills',0)} kill\n"
+    e = discord.Embed(title="🏆 LEADERBOARD", description=txt if top else "Belum ada data!", color=0xf1c40f)
+    await interaction.response.send_message(embed=e)
+
+@bot.tree.command(name="togglelevel", description="Matikan / nyalakan level di server ini (Admin only)")
+async def togglelevel(interaction: discord.Interaction):
+    if not interaction.user.guild_permissions.administrator:
+        await interaction.response.send_message("❌ Cuma admin!")
         return
-    if k < bet:
-        await interaction.response.send_message(f"Koin kurang! Punya {k}", ephemeral=True)
+    gid = str(interaction.guild.id)
+    if gid not in settings:
+        settings[gid] = {}
+    settings[gid]["level_off"] = not settings[gid].get("level_off", False)
+    save("settings.json", settings)
+    status = "MATI ⛔" if settings[gid]["level_off"] else "NYALA ✅"
+    await interaction.response.send_message(f"Level di server ini: **{status}**")
+
+@bot.tree.command(name="minigame", description="Main: nyamuk / zombie / skeleton / spider / boss")
+async def minigame(interaction: discord.Interaction, game: str):
+    u = get_user(interaction.user.id)
+    game = game.lower()
+    if game == "nyamuk":
+        await interaction.response.send_message("🦟 Nyamuk muncul! Ketik `tepok`! (Atau pake /nyamuk buat versi RNG!)")
+        def check(m):
+            return m.author == interaction.user and m.content.lower() == "tepok"
+        try:
+            await bot.wait_for("message", check=check, timeout=5)
+            reward = random.randint(5, 15)
+            u["coins"] += reward
+            u["nyamuk"] = u.get("nyamuk", 0) + 1
+            save("users.json", users)
+            await interaction.channel.send(f"💥 KENA! +{reward} koin!")
+        except asyncio.TimeoutError:
+            await interaction.channel.send("🦟 Kabur! 😭")
+    elif game in ["zombie", "skeleton", "spider", "boss"]:
+        stats = {"zombie": (30, "🧟", 15), "skeleton": (25, "💀", 18), "spider": (20, "🕷️", 12), "boss": (60, "👹 BOSS", 40)}
+        hp, emoji, max_reward = stats[game]
+        await interaction.response.send_message(f"{emoji} {game.upper()} muncul! HP {hp}! Ketik `serang` 3x!")
+        def check(m):
+            return m.author == interaction.user and m.content.lower() == "serang"
+        for i in range(3):
+            try:
+                await bot.wait_for("message", check=check, timeout=10)
+                await interaction.channel.send(f"💥 Hit {i+1}/3!")
+            except asyncio.TimeoutError:
+                await interaction.channel.send(f"{emoji} Kabur! Gagal!")
+                return
+        reward = random.randint(10, max_reward)
+        u["coins"] += reward
+        u["xp"] += 20
+        u["kills"] = u.get("kills", 0) + 1
+        save("users.json", users)
+        await interaction.channel.send(f"🎉 {game} MATI! +{reward} koin +20 XP! Total kill: {u['kills']}")
+    else:
+        await interaction.response.send_message("Pilih: nyamuk / zombie / skeleton / spider / boss")
+
+@bot.tree.command(name="dice", description="Judi dice! 80% kalah, 19% balik modal, 1% DOUBLE!")
+async def dice(interaction: discord.Interaction, taruhan: int):
+    u = get_user(interaction.user.id)
+    if taruhan <= 0:
+        await interaction.response.send_message("Taruhan harus > 0!")
+        return
+    if u["coins"] < taruhan:
+        await interaction.response.send_message(f"Koin kurang! Punya {u['coins']}")
         return
     roll = random.randint(1, 100)
     if roll <= 80:
-        coins[u] -= bet
-        save("coins.json", coins)
-        embed = discord.Embed(title="🎲 DICE - KALAH!", description=f"Roll: **{roll}**\nKalah **-{bet} koin** 💀\nSisa: {coins[u]}", color=0xFF0000)
+        u["coins"] -= taruhan
+        save("users.json", users)
+        e = discord.Embed(title="🎲 DICE - KALAH! 😭", description=f"Roll: **{roll}**\nTaruhan **{taruhan}** HILANG! Sisa: **{u['coins']}**", color=0xe74c3c)
+        await interaction.response.send_message(embed=e)
     elif roll <= 99:
-        embed = discord.Embed(title="🎲 DICE - BALIK MODAL!", description=f"Roll: **{roll}**\nHoki! Koin balik.\nSisa: {coins[u]}", color=0xFFFF00)
+        e = discord.Embed(title="🎲 DICE - BALIK MODAL! 😐", description=f"Roll: **{roll}**\nTaruhan **{taruhan}** balik! Sisa: **{u['coins']}**", color=0xf1c40f)
+        await interaction.response.send_message(embed=e)
     else:
-        coins[u] += bet * 2
-        save("coins.json", coins)
-        embed = discord.Embed(title="🎲 DICE - JACKPOT!!!", description=f"Roll: **{roll}** 🎉\nDapet **+{bet*2} koin**!! 1% DOANG!\nSisa: {coins[u]}", color=0x00FF00)
-    await interaction.response.send_message(embed=embed)
+        u["coins"] += taruhan
+        save("users.json", users)
+        e = discord.Embed(title="🎲 DICE - JACKPOT DOUBLE! 🤯🔥", description=f"Roll: **100!!!**\nDapet **+{taruhan}**! Total: **{u['coins']}**", color=0x2ecc71)
+        await interaction.response.send_message(embed=e)
 
-@bot.tree.command(name="togglelevel")
-@app_commands.describe(status="Mau nyalain atau matiin XP?")
-@app_commands.choices(status=[
-    app_commands.Choice(name="ON - Nyalain XP", value="on"),
-    app_commands.Choice(name="OFF - Matiin XP", value="off"),
-])
-async def togglelevel(interaction: discord.Interaction, status: str):
-    if not is_mod(interaction):
-        await interaction.response.send_message("Lu bukan MOD!", ephemeral=True)
+@bot.tree.command(name="nyamuk", description="Tepok nyamuk! Jumlahnya RNG 1-5!")
+async def nyamuk(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    jumlah = random.randint(1, 5)
+    await interaction.response.send_message(f"🦟 **{jumlah} NYAMUK MUNCUL!**\nKetik `tepok` sebanyak **{jumlah}x** dalam 15 detik!")
+    def check(m):
+        return m.author == interaction.user and m.content.lower() == "tepok"
+    hits = 0
+    for i in range(jumlah):
+        try:
+            await bot.wait_for("message", check=check, timeout=15)
+            hits += 1
+            await interaction.channel.send(f"💥 Tepok {hits}/{jumlah} kena!")
+        except asyncio.TimeoutError:
+            await interaction.channel.send(f"🦟 Gagal! Cuma kena {hits}/{jumlah}, sisanya kabur! 😭")
+            return
+    reward = jumlah * random.randint(5, 10)
+    u["coins"] += reward
+    u["nyamuk"] = u.get("nyamuk", 0) + jumlah
+    save("users.json", users)
+    await interaction.channel.send(f"🎉 SEMUA NYAMUK MATI! +{reward} koin! Total nyamuk: {u['nyamuk']} 🦟")
+
+@bot.tree.command(name="roda", description="Roda Keberuntungan! 20 koin, 3% Custom Role! Cooldown 1 hari!")
+async def roda(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    now = time.time()
+    if now - u.get("roda", 0) < 86400:
+        sisa = int((86400 - (now - u.get("roda", 0))) / 3600)
+        await interaction.response.send_message(f"⏰ Roda cooldown! Coba lagi {sisa} jam lagi!")
         return
-    gid = str(interaction.guild.id)
-    if gid not in config:
-        config[gid] = {}
-    config[gid]["level_on"] = (status == "on")
-    save("config.json", config)
-    await interaction.response.send_message(f"Level system sekarang **{status.upper()}**! ✅")
-
-@bot.tree.command(name="setlevel")
-@app_commands.describe(user="Siapa yang mau diedit", level="Level baru")
-async def setlevel(interaction: discord.Interaction, user: discord.Member, level: int):
-    if not is_mod(interaction):
-        await interaction.response.send_message("Lu bukan MOD!", ephemeral=True)
+    PRICE = 20
+    if u["coins"] < PRICE:
+        await interaction.response.send_message(f"Koin kurang! Butuh {PRICE}, punya {u['coins']}")
         return
-    u = str(user.id)
-    if u not in levels:
-        levels[u] = {"xp": 0, "level": 1}
-    levels[u]["level"] = level
-    levels[u]["xp"] = 0
-    save("level.json", levels)
-    await interaction.response.send_message(f"Level <@{u}> jadi **{level}**! ✅")
-
-@bot.tree.command(name="givecoins")
-@app_commands.describe(user="Siapa yang dikasih", jumlah="Berapa koin? (bisa minus)")
-async def givecoins(interaction: discord.Interaction, user: discord.Member, jumlah: int):
-    if not is_mod(interaction):
-        await interaction.response.send_message("Lu bukan MOD!", ephemeral=True)
-        return
-    u = str(user.id)
-    coins[u] = coins.get(u, 0) + jumlah
-    save("coins.json", coins)
-    embed = discord.Embed(title="💸 MOD GIVE", description=f"<@{u}> dapet **{jumlah} koin**!\nTotal: {coins[u]}", color=0x00FF00)
-    await interaction.response.send_message(embed=embed)
-
-@bot.tree.command(name="meme")
-async def meme(interaction: discord.Interaction):
-    embed = discord.Embed(title="😂 MEME CENTER", description="1. Pilih tema di bawah\n2. Pilih mau berapa (1-10)\n3. Klik **KIRIM MEME**", color=0xFF4500)
-    await interaction.response.send_message(embed=embed, view=MemeView(interaction.user.id))
-
-@bot.tree.command(name="gambar")
-@app_commands.describe(cari="Mau cari foto apa? Contoh: kucing, anime, gunung")
-async def gambar(interaction: discord.Interaction, cari: str):
+    u["coins"] -= PRICE
+    u["roda"] = now
     await interaction.response.defer()
-    q = urllib.parse.quote(cari)
-    url = f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch={q}&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url&iiurlwidth=800"
-    try:
-        async with aiohttp.ClientSession() as s:
-            async with s.get(url) as r:
-                d = await r.json()
-                pages = d.get("query", {}).get("pages", {})
-                if not pages:
-                    img = f"https://source.unsplash.com/800x600/?{q}"
-                    embed = discord.Embed(title=f"📸 Hasil: {cari}", color=0x0099FF)
-                    embed.set_image(url=img)
-                    await interaction.followup.send(embed=embed)
-                    return
-                pick = random.choice(list(pages.values()))
-                img_url = pick.get("imageinfo", [{}])[0].get("thumburl") or pick.get("imageinfo", [{}])[0].get("url")
-                embed = discord.Embed(title=f"📸 Hasil: {cari}", color=0x0099FF)
-                embed.set_image(url=img_url)
-                await interaction.followup.send(embed=embed)
-    except Exception as e:
-        await interaction.followup.send(f"Gagal nyari gambar: {e}")
+    await interaction.followup.send("🎡 **MUTER RODA...** 🎡\n⏳ Tunggu 3 detik...")
+    await asyncio.sleep(3)
+    roll = random.randint(1, 100)
+    if roll >= 98:
+        save("users.json", users)
+        e = discord.Embed(title="🎡 JACKPOT 3%!!! 🤯🔥", description=f"Roll: **{roll}**\n**LU DAPET CUSTOM ROLE!**\nBilang admin bikinin role khusus nama lu!", color=0xf1c40f)
+        await interaction.followup.send(embed=e)
+        try:
+            role = await interaction.guild.create_role(name=f"👑 Winner {interaction.user.display_name}", color=discord.Color.gold())
+            await interaction.user.add_roles(role)
+            await interaction.followup.send(f"🎉 Role **{role.name}** otomatis dibikin & dipasang! GG!")
+        except:
+            await interaction.followup.send("Bilang admin buat bikinin custom role lu ya!")
+    elif roll >= 80:
+        reward = random.randint(30, 80)
+        u["coins"] += reward
+        save("users.json", users)
+        await interaction.followup.send(f"🎡 Roll: **{roll}**\n🎉 Dapet **+{reward} koin!** Hoki!")
+    elif roll >= 50:
+        u["xp"] += 50
+        save("users.json", users)
+        await interaction.followup.send(f"🎡 Roll: **{roll}**\n✨ Dapet **+50 XP!**")
+    elif roll >= 20:
+        u["coins"] += PRICE
+        save("users.json", users)
+        await interaction.followup.send(f"🎡 Roll: **{roll}**\n😐 Balik modal! +{PRICE} koin!")
+    else:
+        save("users.json", users)
+        await interaction.followup.send(f"🎡 Roll: **{roll}**\n😭 **ZONK!** -{PRICE} koin ilang! Coba besok!")
 
-KATA_KASAR = [
-    # Indo
-    "anjing", "bangsat", "goblok", "tolol", "kontol", "memek", "babi", "anjir", "bajingan", "idiot", "kampret", "setan", "brengsek", "sialan", "bego", "dongo",
-    # Inggris
-    "fuck", "shit", "bitch", "bastard", "dick", "pussy", "asshole", "damn", "crap", "whore", "slut", "motherfucker", "fucking", "bullshit", "dumbass", "stupid"
-]
-@bot.event
-async def on_message(message):
-    if message.author.bot:
-        return
+# ===== UI BLUDAK =====
+class ShopView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=60)
+    @discord.ui.button(label="🥉 Bronze 50", style=discord.ButtonStyle.secondary)
+    async def bronze(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await buy_logic(interaction, "bronze", ephemeral=True)
+    @discord.ui.button(label="🥈 Silver 150", style=discord.ButtonStyle.secondary)
+    async def silver(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await buy_logic(interaction, "silver", ephemeral=True)
+    @discord.ui.button(label="💎 Diamond 400", style=discord.ButtonStyle.primary)
+    async def diamond(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await buy_logic(interaction, "diamond", ephemeral=True)
+    @discord.ui.button(label="👑 LEGEND 800", style=discord.ButtonStyle.danger)
+    async def legend(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await buy_logic(interaction, "legend", ephemeral=True)
+    @discord.ui.button(label="🧪 Potion 100", style=discord.ButtonStyle.success)
+    async def potion(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await buy_logic(interaction, "potion", ephemeral=True)
 
-    # Cek kalo Mod / Admin, skip
-    if message.author.guild_permissions.manage_messages or message.author.guild_permissions.administrator:
-        await bot.process_commands(message)
-        return
+class RankView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=60)
+    @discord.ui.button(label="⚔️ Level", style=discord.ButtonStyle.primary)
+    async def level_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        u = get_user(interaction.user.id)
+        need = need_xp(u["level"])
+        await interaction.response.send_message(f"⚔️ Level **{u['level']}** | XP **{u['xp']}/{need}**", ephemeral=True)
+    @discord.ui.button(label="💰 Balance", style=discord.ButtonStyle.success)
+    async def bal_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        u = get_user(interaction.user.id)
+        await interaction.response.send_message(f"💰 Koin lu: **{u['coins']}** 🪙", ephemeral=True)
+    @discord.ui.button(label="🛒 Shop", style=discord.ButtonStyle.danger)
+    async def shop_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message("Ketik /shop2 buat buka shop tombol!", ephemeral=True)
 
-    isi = message.content.lower()
-    for kata in KATA_KASAR:
-        if kata in isi:
-            try:
-                await message.delete()
-                await message.author.timeout(discord.utils.utcnow() + timedelta(minutes=5), reason="Kata kasar")
-                await message.channel.send(f"⚠️ {message.author.mention} kena timeout 5 menit gara-gara ngomong kasar! Jaga mulut ya!")
-            except:
-                await message.channel.send(f"⚠️ {message.author.mention} ngomong kasar! Tapi gw ga bisa timeout, cek role gw!")
-            return
+@bot.tree.command(name="shop2", description="Shop UI BLUDAK pake tombol!")
+async def shop2(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    e = discord.Embed(title="🛒 ═══ EPIC SHOP ═══ 🛒", description=f"**Halo {interaction.user.display_name}!** 👋\nKoin lu: **{u['coins']}** 🪙\n\nKlik tombol di bawah buat beli langsung! 👇", color=0xff00ff)
+    e.add_field(name="🎭 ── ROLES ──", value="🥉 **Bronze** - 50 koin\n🥈 **Silver** - 150 koin\n💎 **Diamond** - 400 koin\n👑 **LEGEND** - 800 koin", inline=False)
+    e.add_field(name="🧪 ── POTION ──", value="⚡ **XP Potion** - 100 koin\nBoost 1.2x 1 jam! *Harus /vote dulu!*", inline=False)
+    e.add_field(name="💡 Tips", value="Klik tombol = langsung beli!\nKoin dari /daily /weekly /dice /roda /minigame", inline=False)
+    e.set_thumbnail(url=interaction.user.display_avatar.url)
+    e.set_footer(text="✨ Epic RPG Bot • Gas Grinding! • /daily jangan lupa!")
+    e.set_author(name="EPIC RPG SHOP", icon_url=interaction.user.display_avatar.url)
+    await interaction.response.send_message(embed=e, view=ShopView())
 
-    await bot.process_commands(message)
+@bot.tree.command(name="rank2", description="Rank UI BLUDAK pake tombol!")
+async def rank2(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    need = need_xp(u["level"])
+    pct = int(u["xp"]/need*20)
+    bar = "🟪" * pct + "⬜" * (20 - pct)
+    all_sorted = sorted(users.items(), key=lambda x: (x[1]["level"], x[1]["xp"]), reverse=True)
+    ids = [x[0] for x in all_sorted]
+    pos = ids.index(str(interaction.user.id)) + 1 if str(interaction.user.id) in ids else 999
+    medal = "🥇" if pos == 1 else "🥈" if pos == 2 else "🥉" if pos == 3 else "🏅"
+    e = discord.Embed(title=f"{medal} ═══ RANK #{pos} ═══ {medal}", description=f"**{interaction.user.display_name}**\n\n{bar}\n**{u['xp']} / {need} XP** ({int(u['xp']/need*100)}%)\n\nKlik tombol di bawah! 👇", color=0xffd700)
+    e.add_field(name="⚔️ Level", value=f"**{u['level']}**", inline=True)
+    e.add_field(name="🪙 Koin", value=f"**{u['coins']}**", inline=True)
+    e.add_field(name="🧟 Kill", value=f"**{u.get('kills',0)}**", inline=True)
+    e.add_field(name="🦟 Nyamuk", value=f"**{u.get('nyamuk',0)}**", inline=True)
+    e.add_field(name="🎡 Roda", value="Siap!" if time.time() - u.get("roda",0) > 86400 else "Cooldown", inline=True)
+    e.add_field(name="⚡ Boost", value="AKTIF!" if time.time() < u.get("boost_until",0) else "Off", inline=True)
+    e.set_thumbnail(url=interaction.user.display_avatar.url)
+    e.set_footer(text="🔥 Terus grinding biar jadi #1! | /daily /weekly")
+    await interaction.response.send_message(embed=e, view=RankView())
 
-@bot.event
-async def on_ready():
-    print(f"{bot.user} udah online!")
-    await bot.change_presence(activity=discord.Game(name="GTA VI"))
-    try:
-        synced = await bot.tree.sync()
-        print(f"Sync {len(synced)} command!")
-    except Exception as e:
-        print(e)
-        
-        @bot.tree.command(name="tanya", description="Tanya apa aja ke AI!")
-        async def tanya(interaction: discord.Interaction, pertanyaan: str):
-        await interaction.response.defer()
-        headers = {"Authorization": f"Bearer {os.getenv('GROQ_API_KEY')}", "Content-Type": "application/json"}
-        data = {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": pertanyaan}]}
-        res = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=data).json()
-        if "choices" not in res:
-            await interaction.followup.send(f"Error Groq: {res}")
-            return
-        jawaban = res['choices'][0]['message']['content']
-        await interaction.followup.send(jawaban[:2000])
+@bot.tree.command(name="profile2", description="Profile UI BLUDAK kayak game!")
+async def profile2(interaction: discord.Interaction):
+    u = get_user(interaction.user.id)
+    need = need_xp(u["level"])
+    bar = "▓" * int(u["xp"]/need*10) + "░" * (10 - int(u["xp"]/need*10))
+    e = discord.Embed(title=f"👤 ═══ PROFILE {interaction.user.display_name.upper()} ═══", color=0x00ffff)
+    e.description = f"```\n╔══════════════════╗\n  ⚔️ LEVEL {u['level']} - {interaction.user.display_name}\n  {bar}\n  XP: {u['xp']}/{need}\n╚══════════════════╝\n```"
+    e.add_field(name="💰 Koin", value=f"**{u['coins']}** 🪙", inline=True)
+    e.add_field(name="🧟 Kill Monster", value=f"**{u.get('kills',0)}**", inline=True)
+    e.add_field(name="🦟 Nyamuk Mati", value=f"**{u.get('nyamuk',0)}**", inline=True)
+    e.add_field(name="🎲 Dice", value="80% Lose / 19% Balik / 1% Double", inline=False)
+    e.add_field(name="🎡 Roda", value="3% Custom Role! /roda", inline=False)
+    e.set_thumbnail(url=interaction.user.display_avatar.url)
+    e.set_footer(text="🌟 EPIC RPG BOT • Keep Grinding • /shop2 buat belanja")
+    await interaction.response.send_message(embed=e)
 
+@bot.tree.command(name="leaderboard2", description="Leaderboard UI BLUDAK!")
+async def leaderboard2(interaction: discord.Interaction):
+    top = sorted(users.items(), key=lambda x: (x[1]["level"], x[1]["coins"]), reverse=True)[:10]
+    desc = ""
+    medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
+    for i, (uid, d) in enumerate(top):
+        desc += f"{medals[i]} <@{uid}>\n> Lv **{d['level']}** • {d['coins']} 🪙 • {d.get('kills',0)} kill\n\n"
+    e = discord.Embed(title="🏆 ═══ LEADERBOARD TOP 10 ═══ 🏆", description=desc if desc else "Belum ada data! Gas chat dulu!", color=0xffa500)
+    e.set_footer(text="🔥 Lu di rank berapa? Cek /rank2!")
+    await interaction.response.send_message(embed=e)
 
-bot.run(TOKEN)
+bot.run(os.getenv("DISCORD_TOKEN"))
