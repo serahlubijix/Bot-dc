@@ -1,4 +1,4 @@
-import discord, random, time, json, os, requests
+import discord, random, time, json, os, requests, re
 from discord.ext import commands, tasks
 from discord import app_commands
 from datetime import datetime, timedelta, date
@@ -10,7 +10,10 @@ intents.members = True
 
 PREFIXES = {}
 def get_prefix(bot, msg):
-    return PREFIXES.get(str(msg.guild.id) if msg.guild else "dm", "!")
+    if msg.guild:
+        g = DB.get("guilds", {}).get(str(msg.guild.id), {})
+        return g.get("prefix", "!")
+    return "!"
 
 bot = commands.Bot(command_prefix=get_prefix, intents=intents, help_command=None)
 DB_FILE = "db.json"
@@ -41,14 +44,16 @@ def G(gid):
         DB["guilds"][gid] = {"level_off":False,"prefix":"!","audit_ch":None}
     if "audit_ch" not in DB["guilds"][gid]:
         DB["guilds"][gid]["audit_ch"] = None
+    if "prefix" not in DB["guilds"][gid]:
+        DB["guilds"][gid]["prefix"] = "!"
     return DB["guilds"][gid]
 
 LANGS = {
 "id": {
-"need_start":"Kamu belum /start! Ketik /start dulu ya! ✨",
+"need_start":"Kamu belum /mulai! Ketik /mulai dulu ya! ✨",
 "start_title":"👋 SELAMAT DATANG DI BOT!",
 "start_desc":"Pilih mau pake bot ini buat apa? Bisa pilih lebih dari 1!",
-"started":"Kamu udah /start! Selamat bermain! 🎉",
+"started":"Kamu udah /mulai! Selamat bermain! 🎉",
 "balance":"💰 BALANCE","coin":"Koin","level":"Level","xp":"XP","rank":"🏆 RANK",
 "daily_ok":"Daily claim! Kamu dapet {n} koin! 🎉 Streak {s} hari! Bonus +{b}!","daily_wait":"Udah claim! Coba lagi dalam {h} jam!",
 "weekly_ok":"Weekly! +50 koin! 🔥","weekly_wait":"Udah claim weekly! Coba lagi dalam {d} hari!",
@@ -64,10 +69,10 @@ LANGS = {
 "dating_title":"💕 DATING SIM","minigame_title":"🎮 MINIGAME",
 },
 "en": {
-"need_start":"You haven't /start yet! Type /start first! ✨",
+"need_start":"You haven't /mulai yet! Type /mulai first! ✨",
 "start_title":"👋 WELCOME TO THE BOT!",
 "start_desc":"What do you want to use this bot for? You can pick more than 1!",
-"started":"You already did /start! Have fun! 🎉",
+"started":"You already did /mulai! Have fun! 🎉",
 "balance":"💰 BALANCE","coin":"Coins","level":"Level","xp":"XP","rank":"🏆 RANK",
 "daily_ok":"Daily claimed! You got {n} coins! 🎉 Streak {s} days! Bonus +{b}!","daily_wait":"Already claimed! Try again in {h} hours!",
 "weekly_ok":"Weekly! +50 coins! 🔥","weekly_wait":"Already claimed weekly! Try again in {d} days!",
@@ -123,11 +128,25 @@ def add_xp(uid, amount):
 def today_str():
     return date.today().isoformat()
 
-# ===== MODERASI - FILTER KATA KASAR =====
+# ===== FILTER PINTAR =====
 BAD_WORDS = [
-    "bodoh", "tolol", "goblok", "bego", "jelek",
-    "stupid", "dumb", "idiot", "shut up",
+    "bodoh", "tolol", "goblok", "bego",
+    "stupid", "dumb", "idiot",
 ]
+def normalisasi_teks(teks):
+    t = teks.lower()
+    t = t.replace("0", "o").replace("1", "i").replace("3", "e").replace("4", "a").replace("5", "s").replace("@", "a").replace("$", "s")
+    t = re.sub(r'(.)\1{2,}', r'\1', t)
+    t = t.replace(" ", "").replace("_", "").replace("-", "")
+    return t
+def kena_filter(teks):
+    normal = normalisasi_teks(teks)
+    for w in BAD_WORDS:
+        w_normal = normalisasi_teks(w)
+        if w_normal and w_normal in normal:
+            return True
+    return False
+
 async def send_audit(guild, text):
     try:
         g = G(guild.id)
@@ -158,9 +177,9 @@ async def do_warn(member, guild, reason, by="Auto-Filter"):
             pass
     return warn_count
 
-@tasks.loop(minutes=5)
+@tasks.loop(minutes=30)
 async def presence_loop():
-    msgs = ["🔥 BOT HADIR! GAS MAIN! /start buat mulai!","✨ HADIR HADIR! Ada yang mau main minigame?","💕 AKU HADIR! /meme /daily /dating GAS!","🎮 HADIR! Bot paling energetik se-Discord!","💰 /kerja /slot /duel GAS CUAN!"]
+    msgs = ["🔥 BOT HADIR! GAS MAIN! /mulai buat mulai!","✨ HADIR HADIR! Ada yang mau main minigame?","💕 AKU HADIR! /meme /daily /dating GAS!","🎮 HADIR! Bot paling energetik se-Discord!","💰 /kerja /slot /duel GAS CUAN!"]
     try:
         await bot.change_presence(activity=discord.Game(random.choice(msgs)))
     except:
@@ -169,6 +188,9 @@ async def presence_loop():
 @bot.event
 async def on_ready():
     print(f"LOGIN {bot.user}")
+    for gid, gdata in DB.get("guilds", {}).items():
+        if gdata.get("prefix"):
+            PREFIXES[str(gid)] = gdata["prefix"]
     try:
         await bot.tree.sync()
         print("SYNC OK")
@@ -178,7 +200,7 @@ async def on_ready():
         presence_loop.start()
     except:
         pass
-    await bot.change_presence(activity=discord.Game("🔥 HADIR! Bot paling energetik! Ketik /start!"))
+    await bot.change_presence(activity=discord.Game("🔥 HADIR! Bot paling energetik! Ketik /mulai!"))
 
 @bot.event
 async def on_app_command_error(i, error):
@@ -196,12 +218,7 @@ async def on_message(msg):
     if msg.author.bot or not msg.guild:
         return
     try:
-        low = msg.content.lower()
-        kena = False
-        for w in BAD_WORDS:
-            if w in low:
-                kena = True
-                break
+        kena = kena_filter(msg.content)
         if kena:
             try:
                 await msg.delete()
@@ -262,11 +279,13 @@ class StartView(discord.ui.View):
         u = U(self.uid)
         u["started"] = True
         u["modes"] = list(self.picks)
+        u["lang"] = "id"
+        u["mode"] = "energetik"
         save()
         await i.response.send_message(style(self.uid, T(self.uid,"started")), ephemeral=False)
         self.stop()
 
-@bot.tree.command(name="start", description="Mulai bot! Cuma sekali!")
+@bot.tree.command(name="mulai", description="Mulai bot Maintanan! Cuma sekali!")
 async def start_cmd(i:discord.Interaction):
     u = U(i.user.id)
     if u["started"]:
@@ -284,7 +303,7 @@ async def ping(i:discord.Interaction):
 @bot.tree.command(name="debug", description="Cek bot sehat apa engga!")
 async def debug_cmd(i:discord.Interaction):
     total = len(DB["users"])
-    msg = f"✅ Bot SEHAT!\nPing: {int(bot.latency*1000)}ms\nTotal user: {total}\nTanggal: {today_str()}\nVersi: FINAL SUPER"
+    msg = f"✅ Bot SEHAT!\nPing: {int(bot.latency*1000)}ms\nTotal user: {total}\nTanggal: {today_str()}\nVersi: FINAL RESET"
     await i.response.send_message(msg, ephemeral=True)
 
 @bot.tree.command(name="tanya", description="Tanya jawab bot! Jawab normal kayak bot biasa!")
@@ -873,12 +892,12 @@ async def setprefix(i:discord.Interaction, prefix: str):
     G(i.guild.id)["prefix"] = prefix
     PREFIXES[str(i.guild.id)] = prefix
     save()
-    await i.response.send_message(f"Prefix diganti ke `{prefix}`! Slash tetep `/` ya!")
+    await i.response.send_message(f"Prefix diganti ke `{prefix}`! Slash tetep `/` ya! Prefix teks: `{prefix}ping`, `{prefix}daily`!")
 
 @bot.tree.command(name="info", description="Info bot!")
 async def info_cmd(i:discord.Interaction):
     rel = (datetime.now()-timedelta(days=1)).strftime("%d %B %Y")
-    e = discord.Embed(title=T(i.user.id,"info_title"), description=f"**Release Date:** {rel}\n**Pembuat:** welp_dodgeit\n**Versi:** FINAL SUPER - Day 10 + Moderasi + Audit\n**Mode:** Energetik / Tsundere / DereDere / Cool\n**Bahasa:** Indonesia + English\n**Fitur:** Level, Shop, Gacha, Roda, Minigame, Dating Sim Day 10 Di Kelas 0/200, Meme No Lock, Search Foto, Kerja, Slot, Duel, Pet, Trivia, Moderasi, Audit Log, dll!", color=0x7289da)
+    e = discord.Embed(title=T(i.user.id,"info_title"), description=f"**Release Date:** {rel}\n**Pembuat:** welp_dodgeit\n**Versi:** FINAL RESET - /mulai + Filter Pintar + Anti Lag\n**Mode:** Energetik / Tsundere / DereDere / Cool\n**Bahasa:** Indonesia + English\n**Fitur:** Level, Shop, Gacha, Roda, Minigame, Dating Sim Day 10 Di Kelas 0/200, Meme No Lock, Search Foto, Kerja, Slot, Duel, Pet, Trivia, Moderasi, Audit Log, dll!", color=0x7289da)
     await i.response.send_message(embed=e)
 
 # ===== MODERASI COMMANDS =====
@@ -981,19 +1000,16 @@ async def untimeout_cmd(i:discord.Interaction, user: discord.Member):
     except:
         await i.response.send_message("Gagal!", ephemeral=True)
 
-@bot.tree.command(name="audit", description="Lihat audit log terakhir!")
+@bot.tree.command(name="audit", description="Lihat audit log - everyone can see!")
 async def audit_cmd(i:discord.Interaction):
-    if not i.user.guild_permissions.view_audit_log:
-        await i.response.send_message("Cuma yang bisa liat audit log!", ephemeral=True)
-        return
     try:
         logs = []
         async for e in i.guild.audit_logs(limit=10):
             logs.append(f"- {e.user} -> {e.action} | {e.target} | {e.created_at.strftime('%d/%m %H:%M')}")
         txt = "\n".join(logs) or "Kosong!"
-        await i.response.send_message(f"📋 **AUDIT LOG SERVER (10 terakhir - Discord asli):**\n{txt}\n\nKalo mau log warn/kick/ban bot, set dulu /setaudit #channel!", ephemeral=True)
+        await i.response.send_message(f"📋 **AUDIT LOG SERVER (10 terakhir):**\n{txt}\n\nKalo mau log warn/kick/ban bot, set dulu /setaudit #channel!")
     except:
-        await i.response.send_message("Gagal ambil audit log Discord!", ephemeral=True)
+        await i.response.send_message("Gagal ambil audit log Discord! Cek permission bot!")
 
 # ===== DATING DDLC DAY 10 - DI KELAS - 0/200 - MAX +20/HARI =====
 DATING_CHARS = {
@@ -1232,7 +1248,7 @@ async def dating_cmd(i: discord.Interaction):
         await i.response.send_message(T(i.user.id, "need_start"), ephemeral=True)
         return
     if "dating" not in u["modes"]:
-        await i.response.send_message("Kamu ga pilih Dating Sim pas /start! 😭", ephemeral=True)
+        await i.response.send_message("Kamu ga pilih Dating Sim pas /mulai! 😭", ephemeral=True)
         return
     if u.get("dating_char"):
         e = dating_embed(i.user.id)
@@ -1271,5 +1287,37 @@ async def givevote(i:discord.Interaction, user: discord.Member):
     U(user.id)["voted"] = True
     save()
     await i.response.send_message(f"{user.mention} udah vote! Bisa beli potion!", ephemeral=True)
+
+# ===== PREFIX TEXT COMMANDS =====
+@bot.command(name="ping")
+async def ping_text(ctx):
+    await ctx.send(f"PONG! 🏓 Ping: **{int(bot.latency*1000)}ms**")
+@bot.command(name="balance")
+async def balance_text(ctx):
+    if not need_start_check(ctx.author.id):
+        await ctx.send(T(ctx.author.id,"need_start"))
+        return
+    u = U(ctx.author.id)
+    await ctx.send(f"💰 Balance kamu: **{u['coin']}** koin!")
+@bot.command(name="daily")
+async def daily_text(ctx):
+    u = U(ctx.author.id)
+    now = time.time()
+    if now - u["last_daily"] < 86400:
+        h = int((86400 - (now - u["last_daily"])) // 3600)
+        await ctx.send(f"Udah claim! Coba lagi dalam {h} jam!")
+        return
+    n = random.randint(5,30)
+    u["coin"] += n
+    u["last_daily"] = now
+    save()
+    await ctx.send(f"Daily claim! Kamu dapet {n} koin! 🎉")
+@bot.command(name="level")
+async def level_text(ctx):
+    u = U(ctx.author.id)
+    await ctx.send(f"📊 Lv {u['level']} | XP {u['xp']}/{need_xp(u['level'])} | 💰 {u['coin']} koin")
+@bot.command(name="help")
+async def help_text(ctx):
+    await ctx.send("**HELP - Prefix:** `!ping` `!balance` `!daily` `!level`\n**Slash:** `/mulai /dating /meme /search /tanya /shop /gacha /roda /minigame /kerja /slot /duel /warn /kick /ban /audit` dll!\nPrefix bisa diganti pake `/setprefix`!")
 
 bot.run(TOKEN)
