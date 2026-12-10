@@ -536,7 +536,7 @@ async def gta(interaction: discord.Interaction):
 async def tanya(interaction: discord.Interaction, pertanyaan: str):
     await interaction.response.defer()
     headers = {"Authorization": f"Bearer {os.getenv('GROQ_API_KEY')}", "Content-Type": "application/json"}
-    data = {"model": "llama-3.3-70b-versatile", "messages": [{"role": "user", "content": pertanyaan}]}
+    data = {"model": "llama-3.1-8b-instant", "messages": [{"role": "user", "content": pertanyaan}]}
     res = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=data).json()
     jawaban = res['choices'][0]['message']['content']
     await interaction.followup.send(jawaban[:2000])
