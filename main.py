@@ -530,8 +530,6 @@ async def gta(interaction: discord.Interaction):
         "🔫 Lu kalah duel sama NPC bocil! Malu-maluin!",
         "🏆 Lu berhasil kabur dari polisi pake motor! Pro player!",
     ]
-    await interaction.response.send_message(random.choice(hasil))
-
     @bot.tree.command(name="tanya", description="Tanya apa aja ke AI!")
 async def tanya(interaction: discord.Interaction, pertanyaan: str):
     await interaction.response.defer()
