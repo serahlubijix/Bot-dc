@@ -532,12 +532,15 @@ async def gta(interaction: discord.Interaction):
     ]
     await interaction.response.send_message(random.choice(hasil))
 
-@bot.tree.command(name="tanya", description="Tanya apa aja ke AI!")
+    @bot.tree.command(name="tanya", description="Tanya apa aja ke AI!")
 async def tanya(interaction: discord.Interaction, pertanyaan: str):
     await interaction.response.defer()
     headers = {"Authorization": f"Bearer {os.getenv('GROQ_API_KEY')}", "Content-Type": "application/json"}
-    data = {"model": "llama-3.1-8b-instant", "messages": [{"role": "user", "content": pertanyaan}]}
+    data = {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": pertanyaan}]}
     res = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=data).json()
+    if "choices" not in res:
+        await interaction.followup.send(f"Error Groq: {res}")
+        return
     jawaban = res['choices'][0]['message']['content']
     await interaction.followup.send(jawaban[:2000])
 bot.run(TOKEN)
