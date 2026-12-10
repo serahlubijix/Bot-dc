@@ -518,27 +518,18 @@ async def on_ready():
         print(f"Sync {len(synced)} command!")
     except Exception as e:
         print(e)
+        
+        @bot.tree.command(name="tanya", description="Tanya apa aja ke AI!")
+        async def tanya(interaction: discord.Interaction, pertanyaan: str):
+        await interaction.response.defer()
+        headers = {"Authorization": f"Bearer {os.getenv('GROQ_API_KEY')}", "Content-Type": "application/json"}
+        data = {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": pertanyaan}]}
+        res = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=data).json()
+        if "choices" not in res:
+            await interaction.followup.send(f"Error Groq: {res}")
+            return
+        jawaban = res['choices'][0]['message']['content']
+        await interaction.followup.send(jawaban[:2000])
 
-@bot.tree.command(name="gta", description="Main GTA VI bareng Maintanan!")
-async def gta(interaction: discord.Interaction):
-    hasil = [
-        "🚓 Lu baru aja nyuri mobil polisi di Vice City! Polisi ngejar lu 5 bintang!",
-        "💰 HEIST BERHASIL! Lu dapet $1.000.000! Tapi temen lu malah AFK di tengah jalan!",
-        "💥 Lu nabrak tiang listrik sampe mobil lu meledak! Skill mengemudi lu 0!",
-        "🏖️ Lu lagi santai di pantai Vice City, tiba-tiba ada buaya ngejar lu!",
-        "🚁 Lu nyuri helikopter terus jatuh ke laut! GG!",
-        "🔫 Lu kalah duel sama NPC bocil! Malu-maluin!",
-        "🏆 Lu berhasil kabur dari polisi pake motor! Pro player!",
-    ]
-    @bot.tree.command(name="tanya", description="Tanya apa aja ke AI!")
-async def tanya(interaction: discord.Interaction, pertanyaan: str):
-    await interaction.response.defer()
-    headers = {"Authorization": f"Bearer {os.getenv('GROQ_API_KEY')}", "Content-Type": "application/json"}
-    data = {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": pertanyaan}]}
-    res = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=data).json()
-    if "choices" not in res:
-        await interaction.followup.send(f"Error Groq: {res}")
-        return
-    jawaban = res['choices'][0]['message']['content']
-    await interaction.followup.send(jawaban[:2000])
+
 bot.run(TOKEN)
