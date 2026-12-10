@@ -1,4 +1,5 @@
 import os
+import random
 import discord
 from discord.ext import commands
 from discord import app_commands
@@ -506,4 +507,27 @@ async def on_message(message):
             return
 
     await bot.process_commands(message)
+
+@bot.event
+async def on_ready():
+    print(f"{bot.user} udah online!")
+    await bot.change_presence(activity=discord.Game(name="GTA VI"))
+    try:
+        synced = await bot.tree.sync()
+        print(f"Sync {len(synced)} command!")
+    except Exception as e:
+        print(e)
+
+@bot.tree.command(name="gta", description="Main GTA VI bareng Maintanan!")
+async def gta(interaction: discord.Interaction):
+    hasil = [
+        "🚓 Lu baru aja nyuri mobil polisi di Vice City! Polisi ngejar lu 5 bintang!",
+        "💰 HEIST BERHASIL! Lu dapet $1.000.000! Tapi temen lu malah AFK di tengah jalan!",
+        "💥 Lu nabrak tiang listrik sampe mobil lu meledak! Skill mengemudi lu 0!",
+        "🏖️ Lu lagi santai di pantai Vice City, tiba-tiba ada buaya ngejar lu!",
+        "🚁 Lu nyuri helikopter terus jatuh ke laut! GG!",
+        "🔫 Lu kalah duel sama NPC bocil! Malu-maluin!",
+        "🏆 Lu berhasil kabur dari polisi pake motor! Pro player!",
+    ]
+    await interaction.response.send_message(random.choice(hasil))
 bot.run(TOKEN)
