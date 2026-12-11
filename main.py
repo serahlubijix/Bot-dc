@@ -1,143 +1,465 @@
-import discord, os, requests, urllib.parse
+import discord, os, random, json, time
+from discord.ext import commands
 
 TOKEN = os.getenv("DISCORD_TOKEN")
-GROQ_KEY = os.getenv("GROQ_API_KEY", "")
-
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
+bot = commands.Bot(command_prefix=["P!", "p!"], intents=intents, help_command=None, case_insensitive=True)
 
-bot = discord.Client(intents=intents)
-HISTORY = {}
+CHARACTERS = [
+    {"name": "Naoya Todo", "series": "Persona 1", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8e/Naoya_Toudou.png", "desc": "Protagonis Persona 1"},
+    {"name": "Maki Sonomura", "series": "Persona 1", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/9/9e/Maki_Sonomura.png", "desc": "Gadis yang terbaring sakit"},
+    {"name": "Yuka Ayase", "series": "Persona 1", "gender": "Female", "rarity": "⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/3/3e/Yuka_Ayase.png", "desc": "Si ceria"},
+    {"name": "Eriko Kirishima", "series": "Persona 1", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/2/2e/Eriko_Kirishima.png", "desc": "Model"},
+    {"name": "Hidehiko Uesugi", "series": "Persona 1", "gender": "Male", "rarity": "⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/4/4e/Hidehiko_Uesugi.png", "desc": "Si bad boy"},
+    {"name": "Reiji Kido", "series": "Persona 1", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/0/0c/Reiji_Kido.png", "desc": "Si dingin"},
+    {"name": "Kei Nanjo", "series": "Persona 1", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/1/1c/Kei_Nanjo.png", "desc": "Anak konglomerat"},
+    {"name": "Tatsuya Suou", "series": "Persona 2: Innocent Sin", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/5/5e/Tatsuya_Suou.png", "desc": "Protagonis P2 IS"},
+    {"name": "Maya Amano", "series": "Persona 2: Eternal Punishment", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/1/1e/Maya_Amano.png", "desc": "Protagonis P2 EP, reporter"},
+    {"name": "Eikichi Mishina", "series": "Persona 2: Innocent Sin", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/6/6e/Eikichi_Mishina.png", "desc": "Leader band"},
+    {"name": "Lisa Silverman", "series": "Persona 2: Innocent Sin", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/7/7e/Lisa_Silverman.png", "desc": "Gaijin, naksir Tatsuya"},
+    {"name": "Jun Kurosu", "series": "Persona 2: Innocent Sin", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8e/Jun_Kurosu.png", "desc": "Joker"},
+    {"name": "Ulala Serizawa", "series": "Persona 2: Eternal Punishment", "gender": "Female", "rarity": "⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/9/9e/Ulala_Serizawa.png", "desc": "Teman Maya"},
+    {"name": "Baofu", "series": "Persona 2: Eternal Punishment", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/2/2c/Baofu.png", "desc": "Hacker"},
+    {"name": "Katsuya Suou", "series": "Persona 2: Eternal Punishment", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/3/3c/Katsuya_Suou.png", "desc": "Kakak Tatsuya"},
+    {"name": "Makoto Yuki", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/0/0e/Makoto_Yuki_P3R.png", "desc": "Protagonis P3, pemimpin SEES"},
+    {"name": "Kotone Shiomi", "series": "Persona 3 Portable", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/1/1e/Kotone_Shiomi.png", "desc": "Protagonis cewek P3P"},
+    {"name": "Yukari Takeba", "series": "Persona 3 Reload", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/2/2e/Yukari_Takeba_P3R.png", "desc": "Pemanah"},
+    {"name": "Junpei Iori", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/3/3e/Junpei_Iori_P3R.png", "desc": "Si kocak"},
+    {"name": "Akihiko Sanada", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/4/4e/Akihiko_Sanada_P3R.png", "desc": "Boxer"},
+    {"name": "Mitsuru Kirijo", "series": "Persona 3 Reload", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/5/5e/Mitsuru_Kirijo_P3R.png", "desc": "Ketua SEES"},
+    {"name": "Fuuka Yamagishi", "series": "Persona 3 Reload", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/6/6e/Fuuka_Yamagishi_P3R.png", "desc": "Navigator"},
+    {"name": "Aigis", "series": "Persona 3 Reload", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/7/7e/Aigis_P3R.png", "desc": "Robot anti-Shadow"},
+    {"name": "Koromaru", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8e/Koromaru_P3R.png", "desc": "Anjing setia"},
+    {"name": "Ken Amada", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/9/9e/Ken_Amada_P3R.png", "desc": "Bocil dewasa"},
+    {"name": "Shinjiro Aragaki", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/a/ae/Shinjiro_Aragaki_P3R.png", "desc": "Si dingin"},
+    {"name": "Elizabeth", "series": "Persona 3 Reload", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/b/be/Elizabeth_P3R.png", "desc": "Penjaga Velvet Room"},
+    {"name": "Theodore", "series": "Persona 3 Portable", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/c/ce/Theodore_P3P.png", "desc": "Adik Elizabeth"},
+    {"name": "Ryoji Mochizuki", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/d/de/Ryoji_Mochizuki.png", "desc": "Anak transfer misterius"},
+    {"name": "Chidori Yoshino", "series": "Persona 3 Reload", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/e/ee/Chidori_Yoshino.png", "desc": "Gadis Strega"},
+    {"name": "Yu Narukami", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/d/de/Yu_Narukami.png", "desc": "Protagonis P4"},
+    {"name": "Yosuke Hanamura", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/e/ee/Yosuke_Hanamura.png", "desc": "Best friend Yu"},
+    {"name": "Chie Satonaka", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/f/fe/Chie_Satonaka.png", "desc": "Tomboy, suka daging"},
+    {"name": "Yukiko Amagi", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/0/0f/Yukiko_Amagi.png", "desc": "Penerus penginapan"},
+    {"name": "Kanji Tatsumi", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/1/1f/Kanji_Tatsumi.png", "desc": "Berandalan suka jahit"},
+    {"name": "Rise Kujikawa", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/2/2f/Rise_Kujikawa.png", "desc": "Idol"},
+    {"name": "Naoto Shirogane", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/3/3f/Naoto_Shirogane.png", "desc": "Detektif jenius"},
+    {"name": "Teddie", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/4/4f/Teddie.png", "desc": "Beruang maskot"},
+    {"name": "Marie", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/5/5f/Marie_P4G.png", "desc": "Gadis misterius"},
+    {"name": "Tohru Adachi", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/6/6f/Tohru_Adachi.png", "desc": "Polisi"},
+    {"name": "Nanako Dojima", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/7/7f/Nanako_Dojima.png", "desc": "Adik sepupu Yu"},
+    {"name": "Margaret", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8f/Margaret_P4G.png", "desc": "Penjaga Velvet Room P4"},
+    {"name": "Joker / Ren Amamiya", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/7/7f/Joker_P5R.png", "desc": "Protagonis P5, leader Phantom Thieves"},
+    {"name": "Ryuji Sakamoto", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8f/Ryuji_Sakamoto_P5R.png", "desc": "Best friend Joker"},
+    {"name": "Ann Takamaki", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/9/9f/Ann_Takamaki_P5R.png", "desc": "Panther, model"},
+    {"name": "Yusuke Kitagawa", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/a/af/Yusuke_Kitagawa_P5R.png", "desc": "Seniman, Fox"},
+    {"name": "Makoto Niijima", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/b/bf/Makoto_Niijima_P5R.png", "desc": "Queen, ketua OSIS"},
+    {"name": "Futaba Sakura", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/c/cf/Futaba_Sakura_P5R.png", "desc": "Hacker jenius"},
+    {"name": "Haru Okumura", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/d/df/Haru_Okumura_P5R.png", "desc": "Noir"},
+    {"name": "Morgana", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/e/ef/Morgana_P5R.png", "desc": "Kucing, Mona"},
+    {"name": "Goro Akechi", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/f/ff/Goro_Akechi_P5R.png", "desc": "Detektif, Crow"},
+    {"name": "Kasumi Yoshizawa", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/0/0a/Kasumi_Yoshizawa_P5R.png", "desc": "Violet, pesenam"},
+    {"name": "Takuto Maruki", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/1/1a/Takuto_Maruki.png", "desc": "Konselor"},
+    {"name": "Sophia", "series": "Persona 5 Strikers", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/2/2a/Sophia_P5S.png", "desc": "AI"},
+    {"name": "Zenkichi Hasegawa", "series": "Persona 5 Strikers", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/3/3a/Zenkichi_Hasegawa.png", "desc": "Polisi, Wolf"},
+    {"name": "Lavenza", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/4/4a/Lavenza_P5R.png", "desc": "Penjaga Velvet Room P5"},
+    {"name": "Igor", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/5/5a/Igor_P5R.png", "desc": "Master Velvet Room"},
+    {"name": "Toshiro Kasukabe", "series": "Persona 5 Tactica", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/6/6c/Toshiro_Kasukabe.png", "desc": "Politisi Tactica"},
+    {"name": "Erina", "series": "Persona 5 Tactica", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/7/7c/Erina_P5T.png", "desc": "Leader revolusi"},
+    {"name": "Sae Niijima", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8c/Sae_Niijima.png", "desc": "Kakak Makoto, jaksa"},
+    {"name": "Tae Takemi", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/9/9c/Tae_Takemi.png", "desc": "Dokter"},
+    {"name": "Hifumi Togo", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/a/ac/Hifumi_Togo.png", "desc": "Pemain Shogi"},
+    {"name": "Arsene", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/6/6a/Arsene_P5R.png", "desc": "Persona awal Joker"},
+    {"name": "Orpheus", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/7/7a/Orpheus_P3R.png", "desc": "Persona awal Makoto"},
+    {"name": "Izanagi", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8a/Izanagi_P4G.png", "desc": "Persona awal Yu"},
+    {"name": "Thanatos", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/9/9a/Thanatos_P3R.png", "desc": "Dewa kematian"},
+    {"name": "Satanael", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/a/aa/Satanael_P5R.png", "desc": "Ultimate Persona Joker"},
+    {"name": "Jack Frost", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/b/ba/Jack_Frost.png", "desc": "Hee-ho!"},
+    {"name": "Pixie", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/c/ca/Pixie_P5R.png", "desc": "Peri kecil"},
+    {"name": "Mara", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/d/da/Mara_P5R.png", "desc": "Demon ikonik"},
+    {"name": "Alice", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/e/ea/Alice_P5R.png", "desc": "Gadis Wonderland"},
+    {"name": "Messiah", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/f/fa/Messiah_P3R.png", "desc": "Ultimate Persona Makoto"},
+    {"name": "Yoshitsune", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/0/0b/Yoshitsune_P4G.png", "desc": "Samurai Hassou Tobi"},
+    {"name": "Kaguya", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/1/1b/Kaguya_P4G.png", "desc": "Putri bulan"},
+    {"name": "Cerberus", "series": "Persona 3 Reload", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/2/2b/Cerberus.png", "desc": "Anjing kepala 3"},
+    {"name": "Surt", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/3/3b/Surt.png", "desc": "Raksasa api"},
+    {"name": "Thor", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/4/4b/Thor.png", "desc": "Dewa petir"},
+    {"name": "Loki", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/5/5b/Loki_P5R.png", "desc": "Persona Akechi"},
+    {"name": "Shiva", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/6/6b/Shiva.png", "desc": "Dewa penghancur"},
+    {"name": "Metatron", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/7/7b/Metatron.png", "desc": "Malaikat tertinggi"},
+    {"name": "Anubis", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8b/Anubis.png", "desc": "Dewa kematian Mesir"},
+    {"name": "Ishtar", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/9/9b/Ishtar.png", "desc": "Dewi cinta"},
+    {"name": "Hecate", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/a/ab/Hecate.png", "desc": "Dewi sihir"},
+    {"name": "Black Frost", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/b/bb/Black_Frost.png", "desc": "Jack Frost jahat"},
+    {"name": "King Frost", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/c/cb/King_Frost.png", "desc": "Raja Frost"},
+    {"name": "Jack-o-Lantern", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/d/db/Jack-o-Lantern.png", "desc": "Labu Halloween"},
+    {"name": "Mothman", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/e/eb/Mothman.png", "desc": "Cryptid"},
+    {"name": "Nekomata", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/f/fb/Nekomata.png", "desc": "Kucing ekor dua"},
+    {"name": "Succubus", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/0/0d/Succubus.png", "desc": "Demon penggoda"},
+    {"name": "Incubus", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/1/1d/Incubus.png", "desc": "Demon cowok"},
+    {"name": "Arahabaki", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/2/2d/Arahabaki.png", "desc": "Dewa tanah"},
+    {"name": "Take-Mikazuchi", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/3/3d/Take-Mikazuchi.png", "desc": "Persona Kanji"},
+    {"name": "Tomoe Gozen", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/4/4d/Tomoe_Gozen.png", "desc": "Persona Chie"},
+    {"name": "Konohana Sakuya", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/5/5d/Konohana_Sakuya.png", "desc": "Persona Yukiko"},
+    {"name": "Himiko", "series": "Persona 4 Golden", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/6/6d/Himiko.png", "desc": "Persona Rise"},
+    {"name": "Sukuna-Hikona", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/7/7d/Sukuna-Hikona.png", "desc": "Persona Naoto"},
+    {"name": "Kintoki-Douji", "series": "Persona 4 Golden", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8d/Kintoki-Douji.png", "desc": "Persona Teddie"},
+    {"name": "Captain Kidd", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/9/9d/Captain_Kidd.png", "desc": "Persona Ryuji"},
+    {"name": "Carmen", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/a/ad/Carmen.png", "desc": "Persona Ann"},
+    {"name": "Goemon", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/b/bd/Goemon.png", "desc": "Persona Yusuke"},
+    {"name": "Johanna", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/c/cd/Johanna.png", "desc": "Persona Makoto Niijima"},
+    {"name": "Necronomicon", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/d/dd/Necronomicon.png", "desc": "Persona Futaba"},
+    {"name": "Milady", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/e/ed/Milady.png", "desc": "Persona Haru"},
+    {"name": "Zorro", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/f/fd/Zorro.png", "desc": "Persona Morgana"},
+    {"name": "Robin Hood", "series": "Persona 5 Royal", "gender": "Male", "rarity": "⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/0/0e/Robin_Hood.png", "desc": "Persona Akechi"},
+    {"name": "Cendrillon", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/1/1e/Cendrillon.png", "desc": "Persona Kasumi"},
+]
 
-def call_groq(prompt, hist, sistem):
+def load_data():
     try:
-        if not GROQ_KEY:
-            return None
-        msgs = [{"role": "system", "content": sistem}]
-        msgs += hist
-        msgs.append({"role": "user", "content": prompt})
-        r = requests.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer " + GROQ_KEY, "Content-Type": "application/json"}, json={"model": "llama-3.1-8b-instant", "messages": msgs, "max_tokens": 600, "temperature": 0.9}, timeout=20).json()
-        return r["choices"][0]["message"]["content"]
-    except Exception as e:
-        print("GROQ GAGAL:", str(e)[:100])
-        return None
+        with open("data.json", "r") as f: return json.load(f)
+    except: return {"users": {}}
+def save_data(d):
+    with open("data.json", "w") as f: json.dump(d, f)
+def get_user(d, uid):
+    uid=str(uid)
+    if uid not in d["users"]:
+        d["users"][uid]={"harem":[],"likes":[],"wishlist":[],"dislikes":[],"kakera":100,"rolls":0,"claims":0,"married":[],"bio":"Belum ada bio!","custom_names":{},"last_roll":0,"votes":0}
+    return d["users"][uid]
 
-def call_pollinations(prompt, sistem):
-    try:
-        full = sistem + "\n\nUser: " + prompt + "\nMaintanan:"
-        url = "https://text.pollinations.ai/" + urllib.parse.quote(full) + "?model=openai"
-        r = requests.get(url, timeout=30)
-        if r.status_code == 200 and len(r.text) > 5:
-            return r.text.strip()
-        return None
-    except Exception as e:
-        print("POLLINATIONS GAGAL:", str(e)[:100])
-        return None
-
-def call_ai(prompt, user_id, gaya="santai"):
-    if gaya == "kocak":
-        sistem = "Kamu adalah Maintanan, bot Discord yang KOCAK ABIS, suka ngelawak, banyak jokes receh, ngakak, gaul Indonesia banget. Jawab pake humor, jangan serius. Panggil user Kak. Jangan ngaku kamu AI lain, kamu adalah Maintanan."
-    elif gaya == "bucin":
-        sistem = "Kamu adalah Maintanan, bot Discord yang BUCIN BANGET, manis, perhatian, suka gombal halus, bikin salting. Jawab manis, pake emoji love. Panggil user Kak. Jangan ngaku kamu AI lain, kamu adalah Maintanan."
-    elif gaya == "curhat":
-        sistem = "Kamu adalah Maintanan, bot Discord yang jadi TEMEN CURHAT terbaik. Dengerin, nenangin, ngertiin perasaan user, jangan nge-judge. Jawab lembut, santai, kayak sahabat. Jangan ngaku kamu AI lain, kamu adalah Maintanan."
-    elif gaya == "serius":
-        sistem = "Kamu adalah Maintanan, bot Discord yang SERIUS tapi tetep asik. Jawab jelas, padat, bantu beneran. Jangan ngaku kamu AI lain, kamu adalah Maintanan."
-    else:
-        sistem = "Kamu adalah Maintanan, bot Discord yang SANTAI BANGET, kayak temen nongkrong. Jawab santai, ga kaku, ga formal, pake bahasa gaul Indonesia, pake emoji dikit aja, kayak lagi chat di WA. Jangan panjang-panjang, jangan kayak robot. Panggil user Kak. Jangan ngaku kamu AI lain, kamu adalah Maintanan. Kalo ditanya siapa yang buat kamu, jawab: welp_dodgeit yang bikin aku!"
-    hist = HISTORY.get(str(user_id), [])[-8:]
-    jawaban = None
-    # 1. Coba Pollinations dulu - GRATIS, GA PERLU KEY, GA PERLU 18+!
-    jawaban = call_pollinations(prompt, sistem)
-    # 2. Kalo Pollinations lagi down, coba Groq
-    if not jawaban and GROQ_KEY:
-        print("Pollinations down, pindah ke Groq...")
-        jawaban = call_groq(prompt, hist, sistem)
-    if not jawaban:
-        return "Waduh semua AI lagi capek! Coba lagi 1 menit lagi ya Kak!"
-    HISTORY.setdefault(str(user_id), []).append({"role": "user", "content": prompt})
-    HISTORY[str(user_id)].append({"role": "assistant", "content": jawaban})
-    if len(HISTORY[str(user_id)]) > 20:
-        HISTORY[str(user_id)] = HISTORY[str(user_id)][-20:]
-    return jawaban
-
-class AIView(discord.ui.View):
-    def __init__(self, uid, prompt, jawaban):
-        super().__init__(timeout=300)
-        self.uid = uid
-        self.prompt = prompt
-        self.jawaban = jawaban
-    @discord.ui.button(label="Regenerate", style=discord.ButtonStyle.primary)
-    async def regen(self, i, b):
-        await i.response.defer()
-        baru = call_ai(self.prompt, self.uid, "santai")
-        self.jawaban = baru
-        await i.edit_original_response(content="Kamu: " + self.prompt + "\n\nMaintanan: " + baru, view=self)
-    @discord.ui.button(label="Santai Lagi", style=discord.ButtonStyle.success)
-    async def santai(self, i, b):
-        await i.response.defer()
-        baru = call_ai(self.prompt + " (jawabnya yang lebih santai lagi, kayak temen nongkrong)", self.uid, "santai")
-        self.jawaban = baru
-        await i.edit_original_response(content="Kamu: " + self.prompt + "\n\nMaintanan [SANTAI]: " + baru, view=self)
-    @discord.ui.button(label="Lebih Kocak", style=discord.ButtonStyle.success)
-    async def kocak(self, i, b):
-        await i.response.defer()
-        baru = call_ai(self.prompt, self.uid, "kocak")
-        self.jawaban = baru
-        await i.edit_original_response(content="Kamu: " + self.prompt + "\n\nMaintanan [KOCAK]: " + baru, view=self)
-    @discord.ui.button(label="Mode Bucin", style=discord.ButtonStyle.danger)
-    async def bucin(self, i, b):
-        await i.response.defer()
-        baru = call_ai(self.prompt, self.uid, "bucin")
-        self.jawaban = baru
-        await i.edit_original_response(content="Kamu: " + self.prompt + "\n\nMaintanan [BUCIN]: " + baru, view=self)
-    @discord.ui.button(label="Mode Curhat", style=discord.ButtonStyle.primary)
-    async def curhat(self, i, b):
-        await i.response.defer()
-        baru = call_ai(self.prompt, self.uid, "curhat")
-        self.jawaban = baru
-        await i.edit_original_response(content="Kamu: " + self.prompt + "\n\nMaintanan [CURHAT]: " + baru, view=self)
-    @discord.ui.button(label="Mode Serius", style=discord.ButtonStyle.secondary)
-    async def serius(self, i, b):
-        await i.response.defer()
-        baru = call_ai(self.prompt, self.uid, "serius")
-        self.jawaban = baru
-        await i.edit_original_response(content="Kamu: " + self.prompt + "\n\nMaintanan [SERIUS]: " + baru, view=self)
-    @discord.ui.button(label="Ringkas", style=discord.ButtonStyle.secondary)
-    async def ringkas(self, i, b):
-        await i.response.defer()
-        ringkasan = call_ai("Ringkas ini jadi 2 kalimat singkat, pake bahasa gaul Indonesia: " + self.jawaban, self.uid, "santai")
-        await i.edit_original_response(content="Ringkasan:\n" + ringkasan, view=self)
-    @discord.ui.button(label="Terjemahkan", style=discord.ButtonStyle.secondary)
-    async def translate(self, i, b):
-        await i.response.defer()
-        trans = call_ai("Terjemahkan ini ke Bahasa Inggris yang gaul: " + self.jawaban, self.uid, "santai")
-        await i.edit_original_response(content="Translate:\n" + trans, view=self)
-    @discord.ui.button(label="Hapus", style=discord.ButtonStyle.danger)
-    async def hapus(self, i, b):
-        try:
-            await i.message.delete()
-        except:
-            await i.response.send_message("Udah dihapus!", ephemeral=True)
+class ClaimView(discord.ui.View):
+    def __init__(self, char):
+        super().__init__(timeout=60); self.char=char; self.claimed=False
+    @discord.ui.button(label="❤️ Claim", style=discord.ButtonStyle.danger)
+    async def claim(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.claimed:
+            await interaction.response.send_message("Udah di-claim! Telat!", ephemeral=True); return
+        d=load_data(); user=get_user(d, interaction.user.id)
+        for h in user["harem"]:
+            if h["name"]==self.char["name"]:
+                await interaction.response.send_message(f"Lu udah punya {self.char['name']}!", ephemeral=True); return
+        user["harem"].append(self.char); user["claims"]+=1; user["kakera"]+=50; save_data(d)
+        self.claimed=True
+        for c in self.children: c.disabled=True
+        await interaction.response.edit_message(content=f"🎉 **{interaction.user.display_name}** claim **{self.char['name']}** dari **{self.char['series']}**! +50 💎", view=self)
+    @discord.ui.button(label="⭐ Like", style=discord.ButtonStyle.primary)
+    async def like(self, interaction: discord.Interaction, button: discord.ui.Button):
+        d=load_data(); user=get_user(d, interaction.user.id)
+        if self.char["name"] not in [x["name"] for x in user["likes"]]:
+            user["likes"].append(self.char); save_data(d)
+            await interaction.response.send_message(f"Like {self.char['name']}!", ephemeral=True)
+        else: await interaction.response.send_message("Udah lu like!", ephemeral=True)
+    @discord.ui.button(label="💔 Wishlist", style=discord.ButtonStyle.secondary)
+    async def wishlist(self, interaction: discord.Interaction, button: discord.ui.Button):
+        d=load_data(); user=get_user(d, interaction.user.id)
+        if self.char["name"] not in [x["name"] for x in user["wishlist"]]:
+            user["wishlist"].append(self.char); save_data(d)
+            await interaction.response.send_message(f"{self.char['name']} masuk wishlist!", ephemeral=True)
+        else: await interaction.response.send_message("Udah di wishlist!", ephemeral=True)
+    @discord.ui.button(label="👎 Dislike", style=discord.ButtonStyle.secondary)
+    async def dislike(self, interaction: discord.Interaction, button: discord.ui.Button):
+        d=load_data(); user=get_user(d, interaction.user.id)
+        user["dislikes"].append(self.char); save_data(d)
+        await interaction.response.send_message(f"Lu dislike {self.char['name']}!", ephemeral=True)
 
 @bot.event
 async def on_ready():
-    print("LOGIN " + str(bot.user))
-    await bot.change_presence(activity=discord.Game("Tag aku aja! @Maintanan halo!"))
+    print("LOGIN "+str(bot.user)); await bot.change_presence(activity=discord.Game("P!roll untuk gacha Persona! | P!help"))
 
-@bot.event
-async def on_message(msg):
-    if msg.author.bot:
-        return
-    if bot.user in msg.mentions:
-        prompt = msg.content.replace("<@" + str(bot.user.id) + ">", "").replace("<@!" + str(bot.user.id) + ">", "").strip()
-        if not prompt:
-            await msg.reply("Halo Kak! Ada apa? Tanya aja apa aja ke aku! Mau yang santai, kocak, bucin, atau curhat? Tinggal tag aku aja!")
-            return
-        async with msg.channel.typing():
-            jawaban = call_ai(prompt, msg.author.id, "santai")
-            view = AIView(msg.author.id, prompt, jawaban)
-            await msg.reply("Kamu: " + prompt + "\n\nMaintanan: " + jawaban, view=view)
+@bot.command(name="roll", aliases=["r","gacha","waifu","husbando"])
+@commands.cooldown(1, 30, commands.BucketType.user)
+async def roll(ctx, *args):
+    pool=CHARACTERS
+    if args:
+        arg=" ".join(args).lower()
+        if "human" in arg: pool=[c for c in CHARACTERS if c["type"]=="Human"]
+        elif "persona" in arg or "demon" in arg: pool=[c for c in CHARACTERS if c["type"]=="Persona"]
+        elif "p1" in arg: pool=[c for c in CHARACTERS if "Persona 1" in c["series"]]
+        elif "p2" in arg: pool=[c for c in CHARACTERS if "Persona 2" in c["series"]]
+        elif "p3" in arg: pool=[c for c in CHARACTERS if "Persona 3" in c["series"]]
+        elif "p4" in arg: pool=[c for c in CHARACTERS if "Persona 4" in c["series"]]
+        elif "p5" in arg: pool=[c for c in CHARACTERS if "Persona 5" in c["series"]]
+        elif "female" in arg or "waifu" in arg: pool=[c for c in CHARACTERS if c["gender"]=="Female"]
+        elif "male" in arg or "husbando" in arg: pool=[c for c in CHARACTERS if c["gender"]=="Male"]
+    d=load_data(); user=get_user(d, ctx.author.id)
+    dislike_names=[x["name"] for x in user["dislikes"]]
+    pool_filtered=[c for c in pool if c["name"] not in dislike_names]
+    if pool_filtered: pool=pool_filtered
+    char=random.choice(pool); user["rolls"]+=1; user["last_roll"]=time.time(); save_data(d)
+    warna=0xff69b4 if char["gender"]=="Female" else 0x3498db
+    emoji="💖" if char["gender"]=="Female" else "💙"
+    embed=discord.Embed(title=f"{emoji} {char['name']}", description=f"**Series:** {char['series']}\n**Type:** {char['type']} | **Gender:** {char['gender']}\n**Rarity:** {char['rarity']}\n**Desc:** {char.get('desc','')}\n\nClaim sebelum 60 detik!", color=warna)
+    embed.set_image(url=char["img"]); embed.set_footer(text=f"Di-roll oleh {ctx.author.display_name} | P!roll p3 / p5 / persona | Total: {len(CHARACTERS)}")
+    await ctx.send(embed=embed, view=ClaimView(char))
+
+@bot.command(name="poke")
+async def poke(ctx, *, name: str = None):
+    if not name: await ctx.send("Cara pake: `P!poke Joker`"); return
+    d=load_data(); user=get_user(d, ctx.author.id)
+    for h in user["harem"]:
+        if name.lower() in h["name"].lower():
+            responses=[f"{h['name']}: 'Halo {ctx.author.display_name}! Kangen ya?'", f"{h['name']}: 'Jangan poke-poke terus! Malu tau! >///< '", f"{h['name']}: 'Ada apa? Mau jalan bareng?'", f"{h['name']}: '*tersenyum* Kamu selalu bikin aku semangat!'"]
+            await ctx.send(random.choice(responses)); return
+    await ctx.send(f"Lu ga punya {name}! Claim dulu pake `P!roll`!")
+
+@bot.command(name="profile", aliases=["pf"])
+async def profile(ctx, member: discord.Member = None):
+    t=member or ctx.author; d=load_data(); user=get_user(d, t.id)
+    embed=discord.Embed(title=f"🎭 Profil {t.display_name}", description=f"**Bio:** {user['bio']}\n\n💎 Kakera: {user['kakera']}\n💖 Harem: {len(user['harem'])}\n⭐ Likes: {len(user['likes'])}\n💔 Wishlist: {len(user['wishlist'])}\n💍 Married: {len(user['married'])}\n🎲 Rolls: {user['rolls']} | Claims: {user['claims']}", color=0x9b59b6)
+    if user["harem"]: embed.add_field(name="Karakter Terbaru", value=user["harem"][-1]["name"], inline=False)
+    embed.set_thumbnail(url=t.display_avatar.url)
+    await ctx.send(embed=embed)
+
+@bot.command(name="bio")
+async def bio(ctx, *, text: str = None):
+    if not text: await ctx.send("Cara pake: `P!bio Aku adalah Phantom Thief!`"); return
+    d=load_data(); user=get_user(d, ctx.author.id); user["bio"]=text; save_data(d); await ctx.send(f"Bio lu diganti jadi: {text}")
+
+@bot.command(name="search", aliases=["s","find"])
+async def search(ctx, *, q: str = None):
+    if not q: await ctx.send("Cara pake: `P!search Joker`"); return
+    res=[c for c in CHARACTERS if q.lower() in c["name"].lower() or q.lower() in c["series"].lower()]
+    if not res: await ctx.send(f"Ga ketemu {q}!"); return
+    txt=f"**Hasil search '{q}' ({len(res)}):**\n\n"
+    for c in res[:15]: txt+=f"• **{c['name']}** - {c['series']} {c['rarity']}\n"
+    await ctx.send(txt)
+
+@bot.command(name="series")
+async def series_cmd(ctx, *, name: str = None):
+    if not name: await ctx.send("**SERIES:** Persona 1, Persona 2, Persona 3 Reload, Persona 4 Golden, Persona 5 Royal\nCara pake: `P!series Persona 5 Royal`"); return
+    res=[c for c in CHARACTERS if name.lower() in c["series"].lower()]
+    if not res: await ctx.send("Ga ada series itu!"); return
+    txt=f"**{res[0]['series']}** ({len(res)} karakter):\n\n"
+    for c in res: txt+=f"• {c['name']} ({c['type']}) {c['rarity']}\n"
+    if len(txt)>1900: txt=txt[:1900]+"..."
+    await ctx.send(txt)
+
+@bot.command(name="harem", aliases=["mm"])
+async def harem(ctx, member: discord.Member = None):
+    t=member or ctx.author; d=load_data(); user=get_user(d, t.id)
+    if not user["harem"]: await ctx.send(f"{t.display_name} belum punya karakter! `P!roll` dulu!"); return
+    txt=f"**Harem {t.display_name}** ({len(user['harem'])}) 💎 {user['kakera']}\n\n"
+    for i,h in enumerate(user["harem"][:20],1):
+        nick=user["custom_names"].get(h["name"], h["name"])
+        txt+=f"{i}. **{nick}** - {h['series']} {h['rarity']}\n"
+    if len(user["harem"])>20: txt+=f"\n... dan {len(user['harem'])-20} lainnya"
+    await ctx.send(txt)
+
+@bot.command(name="first")
+async def first(ctx):
+    d=load_data(); user=get_user(d, ctx.author.id)
+    if not user["harem"]: await ctx.send("Lu belum punya karakter!"); return
+    c=user["harem"][0]; await ctx.send(f"**Pertama lu:** {c['name']} - {c['series']} {c['rarity']}")
+
+@bot.command(name="last")
+async def last(ctx):
+    d=load_data(); user=get_user(d, ctx.author.id)
+    if not user["harem"]: await ctx.send("Lu belum punya karakter!"); return
+    c=user["harem"][-1]; await ctx.send(f"**Terakhir lu:** {c['name']} - {c['series']} {c['rarity']}")
+
+@bot.command(name="random", aliases=["rand"])
+async def random_cmd(ctx):
+    d=load_data(); all_harem=[]
+    for uid,u in d["users"].items():
+        for h in u["harem"]: all_harem.append((uid,h))
+    if not all_harem: await ctx.send("Belum ada yang punya karakter!"); return
+    uid,h=random.choice(all_harem)
+    try: name=(await bot.fetch_user(int(uid))).display_name
+    except: name="Someone"
+    await ctx.send(f"**Random:** {h['name']} - {h['series']} punya {name}")
+
+@bot.command(name="like", aliases=["likes"])
+async def like_cmd(ctx):
+    d=load_data(); user=get_user(d, ctx.author.id)
+    if not user["likes"]: await ctx.send("Belum like siapa-siapa!"); return
+    txt=f"**Likes {ctx.author.display_name}:**\n\n"
+    for h in user["likes"]: txt+=f"⭐ **{h['name']}** - {h['series']}\n"
+    await ctx.send(txt)
+
+@bot.command(name="likeall")
+async def likeall(ctx, *, series: str = None):
+    if not series: await ctx.send("Cara pake: `P!likeall Persona 5 Royal`"); return
+    d=load_data(); user=get_user(d, ctx.author.id); added=0
+    for c in CHARACTERS:
+        if series.lower() in c["series"].lower() and c["name"] not in [x["name"] for x in user["likes"]]:
+            user["likes"].append(c); added+=1
+    save_data(d); await ctx.send(f"Berhasil like {added} karakter dari {series}!")
+
+@bot.command(name="dislike")
+async def dislike_cmd(ctx, *, name: str = None):
+    if not name: await ctx.send("Cara pake: `P!dislike Joker`"); return
+    d=load_data(); user=get_user(d, ctx.author.id)
+    for c in CHARACTERS:
+        if name.lower() in c["name"].lower():
+            user["dislikes"].append(c); save_data(d); await ctx.send(f"Lu dislike {c['name']}!"); return
+    await ctx.send("Ga ketemu!")
+
+@bot.command(name="wishlist", aliases=["wl"])
+async def wishlist_cmd(ctx):
+    d=load_data(); user=get_user(d, ctx.author.id)
+    if not user["wishlist"]: await ctx.send("Wishlist kosong!"); return
+    txt=f"**Wishlist {ctx.author.display_name}:**\n\n"
+    for h in user["wishlist"]: txt+=f"💔 **{h['name']}** - {h['series']}\n"
+    await ctx.send(txt)
+
+@bot.command(name="wish")
+async def wish(ctx, *, name: str = None):
+    if not name: await ctx.send("Cara pake: `P!wish Joker`"); return
+    d=load_data(); user=get_user(d, ctx.author.id)
+    for c in CHARACTERS:
+        if name.lower() in c["name"].lower():
+            if c["name"] not in [x["name"] for x in user["wishlist"]]:
+                user["wishlist"].append(c); save_data(d); await ctx.send(f"{c['name']} masuk wishlist!"); return
+            else: await ctx.send("Udah di wishlist!"); return
+    await ctx.send("Ga ketemu!")
+
+@bot.command(name="divorce", aliases=["cerai"])
+async def divorce(ctx, *, name: str = None):
+    if not name: await ctx.send("Cara pake: `P!divorce Joker`"); return
+    d=load_data(); user=get_user(d, ctx.author.id)
+    for h in list(user["harem"]):
+        if name.lower() in h["name"].lower():
+            user["harem"].remove(h); user["kakera"]+=20; save_data(d); await ctx.send(f"Lu cerai sama {h['name']}! +20 💎"); return
+    await ctx.send(f"Lu ga punya {name}!")
+
+@bot.command(name="marry", aliases=["nikah"])
+async def marry(ctx, *, name: str = None):
+    if not name: await ctx.send("Cara pake: `P!marry Ann Takamaki` - Butuh 500 kakera!"); return
+    d=load_data(); user=get_user(d, ctx.author.id)
+    for h in user["harem"]:
+        if name.lower() in h["name"].lower():
+            if h["name"] in [x["name"] for x in user["married"]]: await ctx.send("Udah lu nikahin!"); return
+            if user["kakera"]<500: await ctx.send(f"Kurang kakera! Lu punya {user['kakera']}, butuh 500!"); return
+            user["kakera"]-=500; user["married"].append(h); save_data(d); await ctx.send(f"💍 **SELAMAT!** Lu nikah sama **{h['name']}**! -500 💎"); return
+    await ctx.send(f"Lu ga punya {name}! Claim dulu!")
+
+@bot.command(name="give", aliases=["kasih"])
+async def give(ctx, member: discord.Member = None, *, name: str = None):
+    if not member or not name: await ctx.send("Cara pake: `P!give @temen Joker`"); return
+    d=load_data(); user=get_user(d, ctx.author.id); target=get_user(d, member.id)
+    for h in list(user["harem"]):
+        if name.lower() in h["name"].lower():
+            user["harem"].remove(h); target["harem"].append(h); save_data(d); await ctx.send(f"Lu kasih **{h['name']}** ke {member.display_name}!"); return
+    await ctx.send(f"Lu ga punya {name}!")
+
+@bot.command(name="trade")
+async def trade(ctx, member: discord.Member = None, *, names: str = None):
+    if not member or not names: await ctx.send("Cara pake: `P!trade @temen Joker | Ann`"); return
+    if "|" not in names: await ctx.send("Pake `|` ya! Contoh: `P!trade @temen Joker | Ann`"); return
+    my_name, their_name = [x.strip() for x in names.split("|")]
+    d=load_data(); user=get_user(d, ctx.author.id); target=get_user(d, member.id)
+    my_char=None; their_char=None
+    for h in user["harem"]:
+        if my_name.lower() in h["name"].lower(): my_char=h; break
+    for h in target["harem"]:
+        if their_name.lower() in h["name"].lower(): their_char=h; break
+    if not my_char: await ctx.send(f"Lu ga punya {my_name}!"); return
+    if not their_char: await ctx.send(f"{member.display_name} ga punya {their_name}!"); return
+    user["harem"].remove(my_char); target["harem"].remove(their_char)
+    user["harem"].append(their_char); target["harem"].append(my_char); save_data(d)
+    await ctx.send(f"🔄 **TRADE BERHASIL!**\n{ctx.author.display_name} kasih {my_char['name']} -> {member.display_name}\n{member.display_name} kasih {their_char['name']} -> {ctx.author.display_name}")
+
+@bot.command(name="gift", aliases=["kasihkakera"])
+async def gift(ctx, member: discord.Member = None, amount: int = 0):
+    if not member or amount<=0: await ctx.send("Cara pake: `P!gift @temen 100`"); return
+    d=load_data(); user=get_user(d, ctx.author.id); target=get_user(d, member.id)
+    if user["kakera"]<amount: await ctx.send("Kakera lu ga cukup!"); return
+    user["kakera"]-=amount; target["kakera"]+=amount; save_data(d); await ctx.send(f"Lu gift {amount} 💎 ke {member.display_name}!")
+
+@bot.command(name="top", aliases=["leaderboard"])
+async def top(ctx):
+    d=load_data(); sorted_users=sorted(d["users"].items(), key=lambda x: len(x[1]["harem"]), reverse=True)[:10]
+    txt="**🏆 TOP SULTAN PERSONA 🏆**\n\n"
+    for i,(uid,u) in enumerate(sorted_users,1):
+        try: name=(await bot.fetch_user(int(uid))).display_name
+        except: name=f"User {uid[:5]}"
+        txt+=f"{i}. **{name}** - {len(u['harem'])} karakter | {u['kakera']} 💎 | {u['claims']} claims\n"
+    await ctx.send(txt)
+
+@bot.command(name="kakera", aliases=["bal","duit","fragment"])
+async def kakera(ctx, member: discord.Member = None):
+    t=member or ctx.author; d=load_data(); user=get_user(d, t.id)
+    await ctx.send(f"💎 **{t.display_name}** punya **{user['kakera']}** Twilight Fragment!\nRoll: {user['rolls']} | Claims: {user['claims']} | Harem: {len(user['harem'])} | Married: {len(user['married'])}")
+
+@bot.command(name="rolls", aliases=["rollleft"])
+async def rolls_cmd(ctx):
+    await ctx.send("Roll lu unlimited, tapi cooldown 30 detik per roll! Ketik `P!tu` buat cek cooldown!")
+
+@bot.command(name="tu", aliases=["timeup"])
+async def tu(ctx):
+    d=load_data(); user=get_user(d, ctx.author.id)
+    elapsed=time.time()-user.get("last_roll",0)
+    if elapsed>=30: await ctx.send("✅ Roll lu udah bisa! Gas `P!roll`!")
+    else: await ctx.send(f"⏳ Tunggu {int(30-elapsed)} detik lagi buat roll!")
+
+@bot.command(name="daily", aliases=["dk"])
+@commands.cooldown(1, 86400, commands.BucketType.user)
+async def daily(ctx):
+    d=load_data(); user=get_user(d, ctx.author.id); user["kakera"]+=200; save_data(d); await ctx.send(f"Daily! +200 💎! Sekarang {user['kakera']} 💎")
+
+@bot.command(name="vote")
+async def vote(ctx):
+    d=load_data(); user=get_user(d, ctx.author.id); user["kakera"]+=100; user["votes"]+=1; save_data(d); await ctx.send(f"Makasih udah vote! +100 💎! Total vote lu: {user['votes']}")
+
+@bot.command(name="shop")
+async def shop(ctx):
+    await ctx.send("**🛒 SHOP TWILIGHT**\n\n`P!buy roll` - Beli 1 roll extra - 100 💎\n`P!buy marry` - Cincin nikah - 500 💎\n`P!buy rename` - Ganti nama - 50 💎")
+
+@bot.command(name="buy")
+async def buy(ctx, *, item: str = None):
+    if not item: await ctx.send("Cara pake: `P!buy roll` / `P!buy marry` - Liat `P!shop`!"); return
+    d=load_data(); user=get_user(d, ctx.author.id)
+    if "roll" in item.lower():
+        if user["kakera"]<100: await ctx.send("Kurang kakera!"); return
+        user["kakera"]-=100; save_data(d)
+        char=random.choice(CHARACTERS); user["harem"].append(char); user["claims"]+=1; save_data(d)
+        await ctx.send(f"Lu beli roll! Dapet **{char['name']}** - {char['series']}! Langsung masuk harem! -100 💎")
+    elif "marry" in item.lower():
+        await ctx.send("Buat nikah pake `P!marry [nama]` aja! Butuh 500 💎!")
+    else: await ctx.send("Item ga ada! Cek `P!shop`!")
+
+@bot.command(name="rename")
+async def rename(ctx, *, args: str = None):
+    if not args or "|" not in args: await ctx.send("Cara pake: `P!rename Joker | Jojo`"); return
+    old, new = [x.strip() for x in args.split("|")]
+    d=load_data(); user=get_user(d, ctx.author.id)
+    for h in user["harem"]:
+        if old.lower() in h["name"].lower():
+            user["custom_names"][h["name"]]=new; save_data(d); await ctx.send(f"Nama {h['name']} diganti jadi **{new}**!"); return
+    await ctx.send(f"Lu ga punya {old}!")
+
+@bot.command(name="info", aliases=["char"])
+async def info(ctx, *, name: str = None):
+    if not name: await ctx.send("Cara pake: `P!info Joker`"); return
+    for c in CHARACTERS:
+        if name.lower() in c["name"].lower():
+            embed=discord.Embed(title=c["name"], description=f"Series: {c['series']}\nType: {c['type']}\nGender: {c['gender']}\nRarity: {c['rarity']}\nDesc: {c.get('desc','')}", color=0x9b59b6)
+            embed.set_image(url=c["img"]); await ctx.send(embed=embed); return
+    await ctx.send(f"Ga ketemu {name}!")
+
+@bot.command(name="list")
+async def list_chars(ctx):
+    txt=f"**Total {len(CHARACTERS)} karakter!**\n\n"
+    for s in ["Persona 1","Persona 2","Persona 3","Persona 4","Persona 5"]:
+        chars=[c for c in CHARACTERS if s in c["series"]]
+        txt+=f"**{s}** ({len(chars)}): "+", ".join([c["name"] for c in chars[:8]])+"\n\n"
+    txt+="`P!info [nama]` buat detail! `P!series Persona 5 Royal` buat list full!"
+    await ctx.send(txt)
+
+@bot.command(name="help", aliases=["h","commands"])
+async def help_cmd(ctx):
+    await ctx.send("""**🎭 PERSONAE - MUDAE VERSI PERSONA FULL! 🎭**
+**GACHA:** `P!roll` - Roll random | `P!roll human` / `persona` / `p1` / `p2` / `p3` / `p4` / `p5` / `waifu` / `husbando` | `P!tu` | `P!rolls`
+**KOLEKSI:** `P!harem` | `P!profile` | `P!bio [teks]` | `P!first` / `P!last` | `P!random` | `P!like` | `P!likeall [series]` | `P!dislike [nama]` | `P!wishlist` / `P!wish [nama]` | `P!divorce [nama]` | `P!marry [nama]` | `P!rename [lama] | [baru]` | `P!poke [nama]` | `P!info [nama]` | `P!search [nama]` | `P!series [nama]` | `P!list`
+**SOSIAL:** `P!give @temen [nama]` | `P!trade @temen [punya lu] | [punya dia]` | `P!gift @temen [jumlah]`
+**EKONOMI:** `P!kakera` | `P!daily` / `P!dk` | `P!vote` | `P!shop` / `P!buy roll` | `P!top`
+**Cooldown: 30 detik! Claim: 60 detik!**
+""")
+
+@roll.error
+async def roll_error(ctx, error):
+    if isinstance(error, commands.CommandOnCooldown):
+        await ctx.send(f"Cooldown! Tunggu {int(error.retry_after)} detik lagi! Cek `P!tu`!")
 
 bot.run(TOKEN)
