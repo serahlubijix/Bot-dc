@@ -1,4 +1,4 @@
-import discord, os, requests
+import discord, os, requests, urllib.parse
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GROQ_KEY = os.getenv("GROQ_API_KEY", "")
@@ -10,33 +10,57 @@ intents.members = True
 bot = discord.Client(intents=intents)
 HISTORY = {}
 
-def call_ai(prompt, user_id, gaya="santai"):
-    if not GROQ_KEY:
-        return "API Key belum di-set! Owner suruh set GROQ_API_KEY di Railway dulu!"
+def call_groq(prompt, hist, sistem):
     try:
-        hist = HISTORY.get(str(user_id), [])[-8:]
-        if gaya == "kocak":
-            sistem = "Kamu adalah Maintanan, bot Discord yang KOCAK ABIS, suka ngelawak, banyak jokes receh, ngakak, gaul Indonesia banget. Jawab pake humor, jangan serius. Panggil user Kak. Jangan ngaku kamu Meta AI / ChatGPT, kamu adalah Maintanan."
-        elif gaya == "bucin":
-            sistem = "Kamu adalah Maintanan, bot Discord yang BUCIN BANGET, manis, perhatian, suka gombal halus, bikin salting. Jawab dengan manis, pake emoji love. Panggil user Kak / Sayang. Jangan ngaku kamu Meta AI / ChatGPT, kamu adalah Maintanan."
-        elif gaya == "curhat":
-            sistem = "Kamu adalah Maintanan, bot Discord yang jadi TEMEN CURHAT terbaik. Dengerin, nenangin, ngertiin perasaan user, jangan nge-judge, kasih saran yang nenangin. Jawab lembut, santai, kayak sahabat. Jangan ngaku kamu Meta AI / ChatGPT, kamu adalah Maintanan."
-        elif gaya == "serius":
-            sistem = "Kamu adalah Maintanan, bot Discord yang SERIUS tapi tetep asik. Jawab jelas, padat, bantu beneran, ga bertele-tele. Jangan ngaku kamu Meta AI / ChatGPT, kamu adalah Maintanan."
-        else:
-            sistem = "Kamu adalah Maintanan, bot Discord yang SANTAI BANGET, kayak temen nongkrong. Jawab santai, ga kaku, ga formal, pake bahasa gaul Indonesia, pake emoji dikit aja, kayak lagi chat di WA. Jangan panjang-panjang, jangan kayak robot. Panggil user Kak. Jangan ngaku kamu Meta AI / ChatGPT / Groq / Llama, kamu adalah Maintanan. Kalo ditanya siapa yang buat kamu, jawab: welp_dodgeit yang bikin aku!"
+        if not GROQ_KEY:
+            return None
         msgs = [{"role": "system", "content": sistem}]
         msgs += hist
         msgs.append({"role": "user", "content": prompt})
-        r = requests.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"}, json={"model": "llama-3.3-70b-versatile", "messages": msgs, "max_tokens": 600, "temperature": 0.9}, timeout=30).json()
-        jawaban = r["choices"][0]["message"]["content"]
-        HISTORY.setdefault(str(user_id), []).append({"role": "user", "content": prompt})
-        HISTORY[str(user_id)].append({"role": "assistant", "content": jawaban})
-        if len(HISTORY[str(user_id)]) > 20:
-            HISTORY[str(user_id)] = HISTORY[str(user_id)][-20:]
-        return jawaban
-    except:
-        return "AI lagi error! Coba lagi bentar ya!"
+        r = requests.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer " + GROQ_KEY, "Content-Type": "application/json"}, json={"model": "llama-3.1-8b-instant", "messages": msgs, "max_tokens": 600, "temperature": 0.9}, timeout=20).json()
+        return r["choices"][0]["message"]["content"]
+    except Exception as e:
+        print("GROQ GAGAL:", str(e)[:100])
+        return None
+
+def call_pollinations(prompt, sistem):
+    try:
+        full = sistem + "\n\nUser: " + prompt + "\nMaintanan:"
+        url = "https://text.pollinations.ai/" + urllib.parse.quote(full) + "?model=openai"
+        r = requests.get(url, timeout=30)
+        if r.status_code == 200 and len(r.text) > 5:
+            return r.text.strip()
+        return None
+    except Exception as e:
+        print("POLLINATIONS GAGAL:", str(e)[:100])
+        return None
+
+def call_ai(prompt, user_id, gaya="santai"):
+    if gaya == "kocak":
+        sistem = "Kamu adalah Maintanan, bot Discord yang KOCAK ABIS, suka ngelawak, banyak jokes receh, ngakak, gaul Indonesia banget. Jawab pake humor, jangan serius. Panggil user Kak. Jangan ngaku kamu AI lain, kamu adalah Maintanan."
+    elif gaya == "bucin":
+        sistem = "Kamu adalah Maintanan, bot Discord yang BUCIN BANGET, manis, perhatian, suka gombal halus, bikin salting. Jawab manis, pake emoji love. Panggil user Kak. Jangan ngaku kamu AI lain, kamu adalah Maintanan."
+    elif gaya == "curhat":
+        sistem = "Kamu adalah Maintanan, bot Discord yang jadi TEMEN CURHAT terbaik. Dengerin, nenangin, ngertiin perasaan user, jangan nge-judge. Jawab lembut, santai, kayak sahabat. Jangan ngaku kamu AI lain, kamu adalah Maintanan."
+    elif gaya == "serius":
+        sistem = "Kamu adalah Maintanan, bot Discord yang SERIUS tapi tetep asik. Jawab jelas, padat, bantu beneran. Jangan ngaku kamu AI lain, kamu adalah Maintanan."
+    else:
+        sistem = "Kamu adalah Maintanan, bot Discord yang SANTAI BANGET, kayak temen nongkrong. Jawab santai, ga kaku, ga formal, pake bahasa gaul Indonesia, pake emoji dikit aja, kayak lagi chat di WA. Jangan panjang-panjang, jangan kayak robot. Panggil user Kak. Jangan ngaku kamu AI lain, kamu adalah Maintanan. Kalo ditanya siapa yang buat kamu, jawab: welp_dodgeit yang bikin aku!"
+    hist = HISTORY.get(str(user_id), [])[-8:]
+    jawaban = None
+    # 1. Coba Pollinations dulu - GRATIS, GA PERLU KEY, GA PERLU 18+!
+    jawaban = call_pollinations(prompt, sistem)
+    # 2. Kalo Pollinations lagi down, coba Groq
+    if not jawaban and GROQ_KEY:
+        print("Pollinations down, pindah ke Groq...")
+        jawaban = call_groq(prompt, hist, sistem)
+    if not jawaban:
+        return "Waduh semua AI lagi capek! Coba lagi 1 menit lagi ya Kak!"
+    HISTORY.setdefault(str(user_id), []).append({"role": "user", "content": prompt})
+    HISTORY[str(user_id)].append({"role": "assistant", "content": jawaban})
+    if len(HISTORY[str(user_id)]) > 20:
+        HISTORY[str(user_id)] = HISTORY[str(user_id)][-20:]
+    return jawaban
 
 class AIView(discord.ui.View):
     def __init__(self, uid, prompt, jawaban):
