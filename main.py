@@ -1,31 +1,43 @@
-# FILE: main.py - PERSONAE BOT V3 FINAL - DATABASE + RNG BOBOT + FIX GAMBAR
+# FILE: main.py - PERSONAE V4 MUDAE STYLE - FINAL
 # REQUIREMENTS: discord.py>=2.3.0
-import discord, os, random, json, time, sqlite3
+import discord, os, random, json, time, sqlite3, urllib.request, urllib.parse
 from discord.ext import commands
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 DB_PATH = os.getenv("DB_PATH", "database.db")
+# Prefix Mudae Style: P! dan $ bisa dua-duanya!
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
-bot = commands.Bot(command_prefix=["P!", "p!"], intents=intents, help_command=None, case_insensitive=True)
+bot = commands.Bot(command_prefix=["P!", "p!", "$", "k!"], intents=intents, help_command=None, case_insensitive=True)
 
-# ================= HELPER GAMBAR =================
+# ================= GAMBAR - API FANDOM =================
 def get_img(char):
-    img_url = char.get("img","")
-    if "static.wikia" in img_url:
-        filename = img_url.split("/")[-1]
-        return f"https://megamitensei.fandom.com/wiki/Special:FilePath/{filename}"
-    return img_url
+    filename = char.get("img","").split("/")[-1]
+    try:
+        api = f"https://megamitensei.fandom.com/api.php?action=query&titles=File:{urllib.parse.quote(filename)}&prop=imageinfo&iiprop=url&format=json"
+        with urllib.request.urlopen(api, timeout=5) as r:
+            data = json.load(r)
+            for p in data.get("query", {}).get("pages", {}).values():
+                if "imageinfo" in p:
+                    return p["imageinfo"][0]["url"]
+    except: pass
+    if "Persona 5" in char.get("series",""):
+        return "https://upload.wikimedia.org/wikipedia/en/3/3b/Persona_5_cover_art.jpg"
+    if "Persona 4" in char.get("series",""):
+        return "https://upload.wikimedia.org/wikipedia/en/5/5e/Persona_4_cover.jpg"
+    if "Persona 3" in char.get("series",""):
+        return "https://upload.wikimedia.org/wikipedia/en/6/6c/Persona_3_cover.jpg"
+    return "https://upload.wikimedia.org/wikipedia/en/0/0a/Persona_2_Innocent_Sin_cover.jpg"
 
-# ================= DATABASE =================
+# ================= DATABASE SQLITE =================
 def get_db():
     conn = sqlite3.connect(DB_PATH)
     conn.execute("""CREATE TABLE IF NOT EXISTS users (
         user_id TEXT PRIMARY KEY, harem TEXT, likes TEXT, wishlist TEXT,
         dislikes TEXT, married TEXT, custom_names TEXT,
         kakera INTEGER DEFAULT 100, rolls INTEGER DEFAULT 0, claims INTEGER DEFAULT 0,
-        bio TEXT DEFAULT 'Belum ada bio!', last_roll REAL DEFAULT 0, votes INTEGER DEFAULT 0
+        bio TEXT DEFAULT 'Belum ada bio!', last_roll REAL DEFAULT 0, votes INTEGER DEFAULT 0, last_claim TEXT
     )""")
     conn.commit()
     return conn
@@ -46,15 +58,17 @@ def get_user_dict(uid):
     return {"user_id": row[0], "harem": json.loads(row[1]), "likes": json.loads(row[2]),
             "wishlist": json.loads(row[3]), "dislikes": json.loads(row[4]), "married": json.loads(row[5]),
             "custom_names": json.loads(row[6]), "kakera": row[7], "rolls": row[8],
-            "claims": row[9], "bio": row[10], "last_roll": row[11], "votes": row[12]}
+            "claims": row[9], "bio": row[10], "last_roll": row[11], "votes": row[12],
+            "last_claim": json.loads(row[13]) if len(row)>13 and row[13] else None}
 
 def save_user(u):
     conn = get_db()
     conn.execute("""UPDATE users SET harem=?, likes=?, wishlist=?, dislikes=?, married=?, custom_names=?,
-        kakera=?, rolls=?, claims=?, bio=?, last_roll=?, votes=? WHERE user_id=?""",
+        kakera=?, rolls=?, claims=?, bio=?, last_roll=?, votes=?, last_claim=? WHERE user_id=?""",
         (json.dumps(u["harem"]), json.dumps(u["likes"]), json.dumps(u["wishlist"]),
          json.dumps(u["dislikes"]), json.dumps(u["married"]), json.dumps(u["custom_names"]),
-         u["kakera"], u["rolls"], u["claims"], u["bio"], u["last_roll"], u["votes"], str(u["user_id"])))
+         u["kakera"], u["rolls"], u["claims"], u["bio"], u["last_roll"], u["votes"],
+         json.dumps(u.get("last_claim")) if u.get("last_claim") else None, str(u["user_id"])))
     conn.commit(); conn.close()
 
 def get_all_users():
@@ -63,20 +77,6 @@ def get_all_users():
     cur.execute("SELECT user_id, harem, kakera, claims FROM users")
     rows = cur.fetchall(); conn.close()
     return [{"user_id": r[0], "harem": json.loads(r[1]), "kakera": r[2], "claims": r[3]} for r in rows]
-
-if os.path.exists("data.json"):
-    try:
-        with open("data.json") as f: old = json.load(f)
-        for uid, ud in old.get("users", {}).items():
-            u = get_user_dict(uid)
-            u.update({"harem": ud.get("harem", []), "likes": ud.get("likes", []), "wishlist": ud.get("wishlist", []),
-                      "dislikes": ud.get("dislikes", []), "married": ud.get("married", []),
-                      "custom_names": ud.get("custom_names", {}), "kakera": ud.get("kakera", 100),
-                      "rolls": ud.get("rolls", 0), "claims": ud.get("claims", 0), "bio": ud.get("bio", "Belum ada bio!"),
-                      "last_roll": ud.get("last_roll", 0), "votes": ud.get("votes", 0)})
-            save_user(u)
-        print("MIGRASI data.json -> database.db BERHASIL")
-    except Exception as e: print("Migrasi gagal:", e)
 
 CHARACTERS = [
     {"name": "Naoya Todo", "series": "Persona 1", "gender": "Male", "rarity": "⭐⭐⭐⭐⭐", "type": "Human", "img": "https://static.wikia.nocookie.net/megamitensei/images/8/8e/Naoya_Toudou.png", "desc": "Protagonis Persona 1"},
@@ -187,6 +187,9 @@ CHARACTERS = [
     {"name": "Cendrillon", "series": "Persona 5 Royal", "gender": "Female", "rarity": "⭐⭐⭐⭐⭐", "type": "Persona", "img": "https://static.wikia.nocookie.net/megamitensei/images/1/1e/Cendrillon.png", "desc": "Persona Kasumi"},
 ]
 
+# Simpan roll terakhir per channel buat $claim ala Mudae
+LAST_ROLLS = {}
+
 class ClaimView(discord.ui.View):
     def __init__(self, char):
         super().__init__(timeout=60); self.char=char; self.claimed=False
@@ -197,7 +200,7 @@ class ClaimView(discord.ui.View):
         user=get_user_dict(interaction.user.id)
         if any(h["name"]==self.char["name"] for h in user["harem"]):
             await interaction.response.send_message(f"Lu udah punya {self.char['name']}!", ephemeral=True); return
-        user["harem"].append(self.char); user["claims"]+=1; user["kakera"]+=50; save_user(user)
+        user["harem"].append(self.char); user["claims"]+=1; user["kakera"]+=50; user["last_claim"]=self.char; save_user(user)
         self.claimed=True
         for c in self.children: c.disabled=True
         await interaction.response.edit_message(content=f"🎉 **{interaction.user.display_name}** claim **{self.char['name']}** dari **{self.char['series']}**! +50 💎", view=self)
@@ -223,7 +226,7 @@ class ClaimView(discord.ui.View):
 
 @bot.event
 async def on_ready():
-    print("LOGIN "+str(bot.user)); await bot.change_presence(activity=discord.Game("P!roll untuk gacha Persona! | P!help"))
+    print("LOGIN "+str(bot.user)); await bot.change_presence(activity=discord.Game("$k untuk gacha Persona! | $help"))
 
 def weighted_pick(pool):
     def w(c):
@@ -232,10 +235,17 @@ def weighted_pick(pool):
         if s == 3: return 30
         if s == 4: return 20
         return 10
-    weights = [w(c) for c in pool]
-    return random.choices(pool, weights=weights, k=1)[0]
+    return random.choices(pool, weights=[w(c) for c in pool], k=1)[0]
 
-@bot.command(name="roll", aliases=["r","gacha","waifu","husbando"])
+def make_embed(char, author_name):
+    warna=0xff69b4 if char["gender"]=="Female" else 0x3498db
+    emoji="💖" if char["gender"]=="Female" else "💙"
+    embed=discord.Embed(title=f"{emoji} {char['name']}", description=f"**Series:** {char['series']}\n**Type:** {char['type']} | **Gender:** {char['gender']}\n**Rarity:** {char['rarity']}\n**Desc:** {char.get('desc','')}\n\nReact ❤️ atau klik Claim sebelum 60 detik!", color=warna)
+    embed.set_image(url=get_img(char)); embed.set_footer(text=f"Di-roll oleh {author_name} | $k p3 / p5 / persona / waifu / husbando | Total: {len(CHARACTERS)}")
+    return embed
+
+# ================= GACHA MUDAE STYLE =================
+@bot.command(name="roll", aliases=["r","gacha","waifu","husbando","k","w","h"])
 @commands.cooldown(1, 30, commands.BucketType.user)
 async def roll(ctx, *args):
     pool=CHARACTERS
@@ -251,28 +261,35 @@ async def roll(ctx, *args):
         elif "female" in arg or "waifu" in arg: pool=[c for c in CHARACTERS if c["gender"]=="Female"]
         elif "male" in arg or "husbando" in arg: pool=[c for c in CHARACTERS if c["gender"]=="Male"]
     user=get_user_dict(ctx.author.id)
-    dislike_names=[x["name"] for x in user["dislikes"]]
-    pool_filtered=[c for c in pool if c["name"] not in dislike_names]
+    pool_filtered=[c for c in pool if c["name"] not in [x["name"] for x in user["dislikes"]]]
     if pool_filtered: pool=pool_filtered
     char=weighted_pick(pool)
     user["rolls"]+=1; user["last_roll"]=time.time(); save_user(user)
-    warna=0xff69b4 if char["gender"]=="Female" else 0x3498db
-    emoji="💖" if char["gender"]=="Female" else "💙"
-    embed=discord.Embed(title=f"{emoji} {char['name']}", description=f"**Series:** {char['series']}\n**Type:** {char['type']} | **Gender:** {char['gender']}\n**Rarity:** {char['rarity']}\n**Desc:** {char.get('desc','')}\n\nClaim sebelum 60 detik!", color=warna)
-    embed.set_image(url=get_img(char)); embed.set_footer(text=f"Di-roll oleh {ctx.author.display_name} | P!roll p3 / p5 / persona | Total: {len(CHARACTERS)}")
-    await ctx.send(embed=embed, view=ClaimView(char))
+    LAST_ROLLS[ctx.channel.id] = char
+    msg = await ctx.send(embed=make_embed(char, ctx.author.display_name), view=ClaimView(char))
+    try: await msg.add_reaction("❤️")
+    except: pass
+
+@bot.command(name="claim", aliases=["c"])
+async def claim_cmd(ctx):
+    char = LAST_ROLLS.get(ctx.channel.id)
+    if not char: await ctx.send("Ga ada roll terbaru di channel ini! Roll dulu pake `$k`!"); return
+    user=get_user_dict(ctx.author.id)
+    if any(h["name"]==char["name"] for h in user["harem"]):
+        await ctx.send(f"Lu udah punya {char['name']}!"); return
+    user["harem"].append(char); user["claims"]+=1; user["kakera"]+=50; user["last_claim"]=char; save_user(user)
+    await ctx.send(f"🎉 **{ctx.author.display_name}** claim **{char['name']}**! +50 💎")
 
 @bot.command(name="poke")
 async def poke(ctx, *, name: str = None):
-    if not name: await ctx.send("Cara pake: `P!poke Joker`"); return
+    if not name: await ctx.send("Cara pake: `$poke Joker`"); return
     user=get_user_dict(ctx.author.id)
     for h in user["harem"]:
         if name.lower() in h["name"].lower():
-            responses=[f"{h['name']}: 'Halo {ctx.author.display_name}! Kangen ya?'", f"{h['name']}: 'Jangan poke-poke terus! Malu tau! >///< '", f"{h['name']}: 'Ada apa? Mau jalan bareng?'", f"{h['name']}: '*tersenyum* Kamu selalu bikin aku semangat!'"]
-            await ctx.send(random.choice(responses)); return
-    await ctx.send(f"Lu ga punya {name}! Claim dulu pake `P!roll`!")
+            await ctx.send(random.choice([f"{h['name']}: 'Halo {ctx.author.display_name}! Kangen ya?'", f"{h['name']}: 'Jangan poke-poke terus! Malu tau! >///< '", f"{h['name']}: 'Ada apa? Mau jalan bareng?'", f"{h['name']}: '*tersenyum* Kamu selalu bikin aku semangat!'"])); return
+    await ctx.send(f"Lu ga punya {name}! Claim dulu pake `$k`!")
 
-@bot.command(name="profile", aliases=["pf"])
+@bot.command(name="profile", aliases=["pf","me"])
 async def profile(ctx, member: discord.Member = None):
     t=member or ctx.author; user=get_user_dict(t.id)
     embed=discord.Embed(title=f"🎭 Profil {t.display_name}", description=f"**Bio:** {user['bio']}\n\n💎 Kakera: {user['kakera']}\n💖 Harem: {len(user['harem'])}\n⭐ Likes: {len(user['likes'])}\n💔 Wishlist: {len(user['wishlist'])}\n💍 Married: {len(user['married'])}\n🎲 Rolls: {user['rolls']} | Claims: {user['claims']}", color=0x9b59b6)
@@ -285,12 +302,12 @@ async def profile(ctx, member: discord.Member = None):
 
 @bot.command(name="bio")
 async def bio(ctx, *, text: str = None):
-    if not text: await ctx.send("Cara pake: `P!bio Aku adalah Phantom Thief!`"); return
+    if not text: await ctx.send("Cara pake: `$bio Aku adalah Phantom Thief!`"); return
     user=get_user_dict(ctx.author.id); user["bio"]=text; save_user(user); await ctx.send(f"Bio lu diganti jadi: {text}")
 
 @bot.command(name="search", aliases=["s","find"])
 async def search(ctx, *, q: str = None):
-    if not q: await ctx.send("Cara pake: `P!search Joker`"); return
+    if not q: await ctx.send("Cara pake: `$search Joker`"); return
     res=[c for c in CHARACTERS if q.lower() in c["name"].lower() or q.lower() in c["series"].lower()]
     if not res: await ctx.send(f"Ga ketemu {q}!"); return
     txt=f"**Hasil search '{q}' ({len(res)}):**\n\n"
@@ -299,7 +316,7 @@ async def search(ctx, *, q: str = None):
 
 @bot.command(name="series")
 async def series_cmd(ctx, *, name: str = None):
-    if not name: await ctx.send("**SERIES:** Persona 1, Persona 2, Persona 3 Reload, Persona 4 Golden, Persona 5 Royal\nCara pake: `P!series Persona 5 Royal`"); return
+    if not name: await ctx.send("**SERIES:** Persona 1, Persona 2, Persona 3 Reload, Persona 4 Golden, Persona 5 Royal\nCara pake: `$series Persona 5 Royal`"); return
     res=[c for c in CHARACTERS if name.lower() in c["series"].lower()]
     if not res: await ctx.send("Ga ada series itu!"); return
     txt=f"**{res[0]['series']}** ({len(res)} karakter):\n\n"
@@ -307,10 +324,10 @@ async def series_cmd(ctx, *, name: str = None):
     if len(txt)>1900: txt=txt[:1900]+"..."
     await ctx.send(txt)
 
-@bot.command(name="harem", aliases=["mm"])
+@bot.command(name="harem", aliases=["mm","m"])
 async def harem(ctx, member: discord.Member = None):
     t=member or ctx.author; user=get_user_dict(t.id)
-    if not user["harem"]: await ctx.send(f"{t.display_name} belum punya karakter! `P!roll` dulu!"); return
+    if not user["harem"]: await ctx.send(f"{t.display_name} belum punya karakter! `$k` dulu!"); return
     txt=f"**Harem {t.display_name}** ({len(user['harem'])}) 💎 {user['kakera']}\n\n"
     for i,h in enumerate(user["harem"][:20],1):
         nick=user["custom_names"].get(h["name"], h["name"])
@@ -345,8 +362,15 @@ async def random_cmd(ctx):
     embed.set_image(url=get_img(h)); await ctx.send(embed=embed)
 
 @bot.command(name="like", aliases=["likes"])
-async def like_cmd(ctx):
+async def like_cmd(ctx, *, name: str = None):
     user=get_user_dict(ctx.author.id)
+    if name:
+        for c in CHARACTERS:
+            if name.lower() in c["name"].lower():
+                if c["name"] not in [x["name"] for x in user["likes"]]:
+                    user["likes"].append(c); save_user(user); await ctx.send(f"Like {c['name']}!"); return
+                else: await ctx.send("Udah lu like!"); return
+        await ctx.send("Ga ketemu!"); return
     if not user["likes"]: await ctx.send("Belum like siapa-siapa!"); return
     txt=f"**Likes {ctx.author.display_name}:**\n\n"
     for h in user["likes"]: txt+=f"⭐ **{h['name']}** - {h['series']}\n"
@@ -354,7 +378,7 @@ async def like_cmd(ctx):
 
 @bot.command(name="likeall")
 async def likeall(ctx, *, series: str = None):
-    if not series: await ctx.send("Cara pake: `P!likeall Persona 5 Royal`"); return
+    if not series: await ctx.send("Cara pake: `$likeall Persona 5 Royal`"); return
     user=get_user_dict(ctx.author.id); added=0
     for c in CHARACTERS:
         if series.lower() in c["series"].lower() and c["name"] not in [x["name"] for x in user["likes"]]:
@@ -363,8 +387,12 @@ async def likeall(ctx, *, series: str = None):
 
 @bot.command(name="dislike")
 async def dislike_cmd(ctx, *, name: str = None):
-    if not name: await ctx.send("Cara pake: `P!dislike Joker`"); return
     user=get_user_dict(ctx.author.id)
+    if not name:
+        if not user["dislikes"]: await ctx.send("Belum dislike siapa-siapa!"); return
+        txt="**Dislike lu:**\n\n"
+        for h in user["dislikes"]: txt+=f"👎 **{h['name']}**\n"
+        await ctx.send(txt); return
     for c in CHARACTERS:
         if name.lower() in c["name"].lower():
             user["dislikes"].append(c); save_user(user); await ctx.send(f"Lu dislike {c['name']}!"); return
@@ -380,7 +408,7 @@ async def wishlist_cmd(ctx):
 
 @bot.command(name="wish")
 async def wish(ctx, *, name: str = None):
-    if not name: await ctx.send("Cara pake: `P!wish Joker`"); return
+    if not name: await ctx.send("Cara pake: `$wish Joker`"); return
     user=get_user_dict(ctx.author.id)
     for c in CHARACTERS:
         if name.lower() in c["name"].lower():
@@ -389,18 +417,18 @@ async def wish(ctx, *, name: str = None):
             else: await ctx.send("Udah di wishlist!"); return
     await ctx.send("Ga ketemu!")
 
-@bot.command(name="divorce", aliases=["cerai"])
+@bot.command(name="divorce", aliases=["cerai","div"])
 async def divorce(ctx, *, name: str = None):
-    if not name: await ctx.send("Cara pake: `P!divorce Joker`"); return
+    if not name: await ctx.send("Cara pake: `$divorce Joker`"); return
     user=get_user_dict(ctx.author.id)
     for h in list(user["harem"]):
         if name.lower() in h["name"].lower():
             user["harem"].remove(h); user["kakera"]+=20; save_user(user); await ctx.send(f"Lu cerai sama {h['name']}! +20 💎"); return
     await ctx.send(f"Lu ga punya {name}!")
 
-@bot.command(name="marry", aliases=["nikah"])
+@bot.command(name="marry", aliases=["nikah","merry"])
 async def marry(ctx, *, name: str = None):
-    if not name: await ctx.send("Cara pake: `P!marry Ann Takamaki` - Butuh 500 kakera!"); return
+    if not name: await ctx.send("Cara pake: `$marry Ann Takamaki` - Butuh 500 kakera!"); return
     user=get_user_dict(ctx.author.id)
     for h in user["harem"]:
         if name.lower() in h["name"].lower():
@@ -413,7 +441,7 @@ async def marry(ctx, *, name: str = None):
 
 @bot.command(name="give", aliases=["kasih"])
 async def give(ctx, member: discord.Member = None, *, name: str = None):
-    if not member or not name: await ctx.send("Cara pake: `P!give @temen Joker`"); return
+    if not member or not name: await ctx.send("Cara pake: `$give @temen Joker`"); return
     user=get_user_dict(ctx.author.id); target=get_user_dict(member.id)
     for h in list(user["harem"]):
         if name.lower() in h["name"].lower():
@@ -422,8 +450,8 @@ async def give(ctx, member: discord.Member = None, *, name: str = None):
 
 @bot.command(name="trade")
 async def trade(ctx, member: discord.Member = None, *, names: str = None):
-    if not member or not names: await ctx.send("Cara pake: `P!trade @temen Joker | Ann`"); return
-    if "|" not in names: await ctx.send("Pake `|` ya! Contoh: `P!trade @temen Joker | Ann`"); return
+    if not member or not names: await ctx.send("Cara pake: `$trade @temen Joker | Ann`"); return
+    if "|" not in names: await ctx.send("Pake `|` ya! Contoh: `$trade @temen Joker | Ann`"); return
     my_name, their_name = [x.strip() for x in names.split("|")]
     user=get_user_dict(ctx.author.id); target=get_user_dict(member.id)
     my_char=None; their_char=None
@@ -439,12 +467,12 @@ async def trade(ctx, member: discord.Member = None, *, names: str = None):
 
 @bot.command(name="gift", aliases=["kasihkakera"])
 async def gift(ctx, member: discord.Member = None, amount: int = 0):
-    if not member or amount<=0: await ctx.send("Cara pake: `P!gift @temen 100`"); return
+    if not member or amount<=0: await ctx.send("Cara pake: `$gift @temen 100`"); return
     user=get_user_dict(ctx.author.id); target=get_user_dict(member.id)
     if user["kakera"]<amount: await ctx.send("Kakera lu ga cukup!"); return
     user["kakera"]-=amount; target["kakera"]+=amount; save_user(user); save_user(target); await ctx.send(f"Lu gift {amount} 💎 ke {member.display_name}!")
 
-@bot.command(name="top", aliases=["leaderboard"])
+@bot.command(name="top", aliases=["leaderboard","lb"])
 async def top(ctx):
     users=get_all_users(); sorted_users=sorted(users, key=lambda x: len(x["harem"]), reverse=True)[:10]
     txt="**🏆 TOP SULTAN PERSONA 🏆**\n\n"
@@ -454,20 +482,20 @@ async def top(ctx):
         txt+=f"{i}. **{name}** - {len(u['harem'])} karakter | {u['kakera']} 💎 | {u['claims']} claims\n"
     await ctx.send(txt)
 
-@bot.command(name="kakera", aliases=["bal","duit","fragment"])
+@bot.command(name="kakera", aliases=["bal","duit","fragment","kag","kakeras"])
 async def kakera(ctx, member: discord.Member = None):
     t=member or ctx.author; user=get_user_dict(t.id)
     await ctx.send(f"💎 **{t.display_name}** punya **{user['kakera']}** Twilight Fragment!\nRoll: {user['rolls']} | Claims: {user['claims']} | Harem: {len(user['harem'])} | Married: {len(user['married'])}")
 
 @bot.command(name="rolls", aliases=["rollleft"])
 async def rolls_cmd(ctx):
-    await ctx.send("Roll lu unlimited, tapi cooldown 30 detik per roll! Ketik `P!tu` buat cek cooldown!")
+    await ctx.send("Roll lu unlimited, tapi cooldown 30 detik per roll! Ketik `$tu` buat cek cooldown!")
 
 @bot.command(name="tu", aliases=["timeup"])
 async def tu(ctx):
     user=get_user_dict(ctx.author.id)
     elapsed=time.time()-user.get("last_roll",0)
-    if elapsed>=30: await ctx.send("✅ Roll lu udah bisa! Gas `P!roll`!")
+    if elapsed>=30: await ctx.send("✅ Roll lu udah bisa! Gas `$k`!")
     else: await ctx.send(f"⏳ Tunggu {int(30-elapsed)} detik lagi buat roll!")
 
 @bot.command(name="daily", aliases=["dk"])
@@ -481,11 +509,11 @@ async def vote(ctx):
 
 @bot.command(name="shop")
 async def shop(ctx):
-    await ctx.send("**🛒 SHOP TWILIGHT**\n\n`P!buy roll` - Beli 1 roll extra - 100 💎\n`P!buy marry` - Cincin nikah - 500 💎\n`P!buy rename` - Ganti nama - 50 💎")
+    await ctx.send("**🛒 SHOP TWILIGHT**\n\n`$buy roll` - Beli 1 roll extra - 100 💎\n`$buy marry` - Cincin nikah - 500 💎\n`$buy rename` - Ganti nama - 50 💎")
 
 @bot.command(name="buy")
 async def buy(ctx, *, item: str = None):
-    if not item: await ctx.send("Cara pake: `P!buy roll` / `P!buy marry` - Liat `P!shop`!"); return
+    if not item: await ctx.send("Cara pake: `$buy roll` / `$buy marry` - Liat `$shop`!"); return
     user=get_user_dict(ctx.author.id)
     if "roll" in item.lower():
         if user["kakera"]<100: await ctx.send("Kurang kakera!"); return
@@ -494,12 +522,12 @@ async def buy(ctx, *, item: str = None):
         embed=discord.Embed(title=f"Lu beli roll! Dapet {char['name']}", description=f"{char['series']} {char['rarity']} | -100 💎", color=0x9b59b6)
         embed.set_image(url=get_img(char)); await ctx.send(embed=embed)
     elif "marry" in item.lower():
-        await ctx.send("Buat nikah pake `P!marry [nama]` aja! Butuh 500 💎!")
-    else: await ctx.send("Item ga ada! Cek `P!shop`!")
+        await ctx.send("Buat nikah pake `$marry [nama]` aja! Butuh 500 💎!")
+    else: await ctx.send("Item ga ada! Cek `$shop`!")
 
 @bot.command(name="rename")
 async def rename(ctx, *, args: str = None):
-    if not args or "|" not in args: await ctx.send("Cara pake: `P!rename Joker | Jojo`"); return
+    if not args or "|" not in args: await ctx.send("Cara pake: `$rename Joker | Jojo`"); return
     old, new = [x.strip() for x in args.split("|")]
     user=get_user_dict(ctx.author.id)
     for h in user["harem"]:
@@ -509,7 +537,7 @@ async def rename(ctx, *, args: str = None):
 
 @bot.command(name="info", aliases=["char"])
 async def info(ctx, *, name: str = None):
-    if not name: await ctx.send("Cara pake: `P!info Joker`"); return
+    if not name: await ctx.send("Cara pake: `$info Joker`"); return
     for c in CHARACTERS:
         if name.lower() in c["name"].lower():
             embed=discord.Embed(title=c["name"], description=f"Series: {c['series']}\nType: {c['type']}\nGender: {c['gender']}\nRarity: {c['rarity']}\nDesc: {c.get('desc','')}", color=0x9b59b6)
@@ -522,17 +550,18 @@ async def list_chars(ctx):
     for s in ["Persona 1","Persona 2","Persona 3","Persona 4","Persona 5"]:
         chars=[c for c in CHARACTERS if s in c["series"]]
         txt+=f"**{s}** ({len(chars)}): "+", ".join([c["name"] for c in chars[:8]])+"\n\n"
-    txt+="`P!info [nama]` buat detail! `P!series Persona 5 Royal` buat list full!"
+    txt+="`$info [nama]` buat detail! `$series Persona 5 Royal` buat list full!"
     await ctx.send(txt)
 
 @bot.command(name="help", aliases=["h","commands"])
 async def help_cmd(ctx):
-    await ctx.send("""**🎭 PERSONAE - MUDAE VERSI PERSONA V3! 🎭**
-**GACHA:** `P!roll` - Roll random | `P!roll human` / `persona` / `p1` / `p2` / `p3` / `p4` / `p5` / `waifu` / `husbando` | `P!tu` | `P!rolls`
+    await ctx.send("""**🎭 PERSONAE - MUDAE VERSI PERSONA! 🎭**
+**Prefix: `P!` atau `$` - Sama aja!**
+**GACHA MUDAE:** `$k` - Roll | `$k waifu` / `$k husbando` / `$k human` / `$k persona` / `$k p1` / `$k p2` / `$k p3` / `$k p4` / `$k p5` | `$tu` | `$rolls` | `$claim`
 **RNG:** ⭐⭐ 40% | ⭐⭐⭐ 30% | ⭐⭐⭐⭐ 20% | ⭐⭐⭐⭐⭐ 10% LANGKA!
-**KOLEKSI:** `P!harem` | `P!profile` | `P!bio [teks]` | `P!first` / `P!last` | `P!random` | `P!like` | `P!likeall [series]` | `P!dislike [nama]` | `P!wishlist` / `P!wish [nama]` | `P!divorce [nama]` | `P!marry [nama]` | `P!rename [lama] | [baru]` | `P!poke [nama]` | `P!info [nama]` | `P!search [nama]` | `P!series [nama]` | `P!list`
-**SOSIAL:** `P!give @temen [nama]` | `P!trade @temen [punya lu] | [punya dia]` | `P!gift @temen [jumlah]`
-**EKONOMI:** `P!kakera` | `P!daily` / `P!dk` | `P!vote` | `P!shop` / `P!buy roll` | `P!top`
+**KOLEKSI:** `$mm` / `$harem` | `$profile` | `$bio [teks]` | `$first` / `$last` | `$random` | `$like [nama]` | `$likeall [series]` | `$dislike [nama]` | `$wishlist` / `$wish [nama]` | `$divorce [nama]` | `$marry [nama]` | `$rename [lama] | [baru]` | `$poke [nama]` | `$info [nama]` | `$search [nama]` | `$series [nama]` | `$list`
+**SOSIAL:** `$give @temen [nama]` | `$trade @temen [punya lu] | [punya dia]` | `$gift @temen [jumlah]`
+**EKONOMI:** `$kag` / `$kakera` | `$daily` | `$vote` | `$shop` / `$buy roll` | `$top`
 **DATABASE: Data kesimpen di SQLite, aman pindah server!**
 **Cooldown: 30 detik! Claim: 60 detik!**
 """)
@@ -540,6 +569,6 @@ async def help_cmd(ctx):
 @roll.error
 async def roll_error(ctx, error):
     if isinstance(error, commands.CommandOnCooldown):
-        await ctx.send(f"Cooldown! Tunggu {int(error.retry_after)} detik lagi! Cek `P!tu`!")
+        await ctx.send(f"Cooldown! Tunggu {int(error.retry_after)} detik lagi! Cek `$tu`!")
 
 bot.run(TOKEN)
