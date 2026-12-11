@@ -1,15 +1,22 @@
-# FILE: main.py - PERSONAE BOT V2 - DATABASE + GAMBAR
+# FILE: main.py - PERSONAE BOT V3 FINAL - DATABASE + RNG BOBOT + FIX GAMBAR
 # REQUIREMENTS: discord.py>=2.3.0
 import discord, os, random, json, time, sqlite3
 from discord.ext import commands
 
 TOKEN = os.getenv("DISCORD_TOKEN")
-# Buat Railway: bikin Volume & mount ke /data, biar database ga ilang
 DB_PATH = os.getenv("DB_PATH", "database.db")
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
 bot = commands.Bot(command_prefix=["P!", "p!"], intents=intents, help_command=None, case_insensitive=True)
+
+# ================= HELPER GAMBAR =================
+def get_img(char):
+    img_url = char.get("img","")
+    if "static.wikia" in img_url:
+        filename = img_url.split("/")[-1]
+        return f"https://megamitensei.fandom.com/wiki/Special:FilePath/{filename}"
+    return img_url
 
 # ================= DATABASE =================
 def get_db():
@@ -36,7 +43,6 @@ def get_user_dict(uid):
         cur.execute("SELECT * FROM users WHERE user_id=?", (uid,))
         row = cur.fetchone()
     conn.close()
-    # urutan kolom: 0=user_id,1=harem,2=likes,3=wishlist,4=dislikes,5=married,6=custom_names,7=kakera,8=rolls,9=claims,10=bio,11=last_roll,12=votes
     return {"user_id": row[0], "harem": json.loads(row[1]), "likes": json.loads(row[2]),
             "wishlist": json.loads(row[3]), "dislikes": json.loads(row[4]), "married": json.loads(row[5]),
             "custom_names": json.loads(row[6]), "kakera": row[7], "rolls": row[8],
@@ -58,7 +64,6 @@ def get_all_users():
     rows = cur.fetchall(); conn.close()
     return [{"user_id": r[0], "harem": json.loads(r[1]), "kakera": r[2], "claims": r[3]} for r in rows]
 
-# Migrasi data lama dari data.json (sekali aja)
 if os.path.exists("data.json"):
     try:
         with open("data.json") as f: old = json.load(f)
@@ -220,6 +225,16 @@ class ClaimView(discord.ui.View):
 async def on_ready():
     print("LOGIN "+str(bot.user)); await bot.change_presence(activity=discord.Game("P!roll untuk gacha Persona! | P!help"))
 
+def weighted_pick(pool):
+    def w(c):
+        s = c["rarity"].count("⭐")
+        if s <= 2: return 40
+        if s == 3: return 30
+        if s == 4: return 20
+        return 10
+    weights = [w(c) for c in pool]
+    return random.choices(pool, weights=weights, k=1)[0]
+
 @bot.command(name="roll", aliases=["r","gacha","waifu","husbando"])
 @commands.cooldown(1, 30, commands.BucketType.user)
 async def roll(ctx, *args):
@@ -239,11 +254,12 @@ async def roll(ctx, *args):
     dislike_names=[x["name"] for x in user["dislikes"]]
     pool_filtered=[c for c in pool if c["name"] not in dislike_names]
     if pool_filtered: pool=pool_filtered
-    char=random.choice(pool); user["rolls"]+=1; user["last_roll"]=time.time(); save_user(user)
+    char=weighted_pick(pool)
+    user["rolls"]+=1; user["last_roll"]=time.time(); save_user(user)
     warna=0xff69b4 if char["gender"]=="Female" else 0x3498db
     emoji="💖" if char["gender"]=="Female" else "💙"
     embed=discord.Embed(title=f"{emoji} {char['name']}", description=f"**Series:** {char['series']}\n**Type:** {char['type']} | **Gender:** {char['gender']}\n**Rarity:** {char['rarity']}\n**Desc:** {char.get('desc','')}\n\nClaim sebelum 60 detik!", color=warna)
-    embed.set_image(url=char["img"]); embed.set_footer(text=f"Di-roll oleh {ctx.author.display_name} | P!roll p3 / p5 / persona | Total: {len(CHARACTERS)}")
+    embed.set_image(url=get_img(char)); embed.set_footer(text=f"Di-roll oleh {ctx.author.display_name} | P!roll p3 / p5 / persona | Total: {len(CHARACTERS)}")
     await ctx.send(embed=embed, view=ClaimView(char))
 
 @bot.command(name="poke")
@@ -263,7 +279,7 @@ async def profile(ctx, member: discord.Member = None):
     if user["harem"]:
         last = user["harem"][-1]
         embed.add_field(name="Karakter Terbaru", value=last["name"], inline=False)
-        embed.set_image(url=last.get("img",""))
+        embed.set_image(url=get_img(last))
     embed.set_thumbnail(url=t.display_avatar.url)
     await ctx.send(embed=embed)
 
@@ -314,7 +330,7 @@ async def last(ctx):
     if not user["harem"]: await ctx.send("Lu belum punya karakter!"); return
     c=user["harem"][-1]
     embed=discord.Embed(title=f"Terakhir lu: {c['name']}", description=f"{c['series']} {c['rarity']}", color=0x9b59b6)
-    embed.set_image(url=c["img"]); await ctx.send(embed=embed)
+    embed.set_image(url=get_img(c)); await ctx.send(embed=embed)
 
 @bot.command(name="random", aliases=["rand"])
 async def random_cmd(ctx):
@@ -326,7 +342,7 @@ async def random_cmd(ctx):
     try: name=(await bot.fetch_user(int(uid))).display_name
     except: name="Someone"
     embed=discord.Embed(title=f"Random: {h['name']}", description=f"Punya {name} | {h['series']}", color=0x9b59b6)
-    embed.set_image(url=h["img"]); await ctx.send(embed=embed)
+    embed.set_image(url=get_img(h)); await ctx.send(embed=embed)
 
 @bot.command(name="like", aliases=["likes"])
 async def like_cmd(ctx):
@@ -392,7 +408,7 @@ async def marry(ctx, *, name: str = None):
             if user["kakera"]<500: await ctx.send(f"Kurang kakera! Lu punya {user['kakera']}, butuh 500!"); return
             user["kakera"]-=500; user["married"].append(h); save_user(user)
             embed=discord.Embed(title=f"💍 SELAMAT! Lu nikah sama {h['name']}!", description="-500 💎", color=0xff69b4)
-            embed.set_image(url=h["img"]); await ctx.send(embed=embed); return
+            embed.set_image(url=get_img(h)); await ctx.send(embed=embed); return
     await ctx.send(f"Lu ga punya {name}! Claim dulu!")
 
 @bot.command(name="give", aliases=["kasih"])
@@ -474,9 +490,9 @@ async def buy(ctx, *, item: str = None):
     if "roll" in item.lower():
         if user["kakera"]<100: await ctx.send("Kurang kakera!"); return
         user["kakera"]-=100
-        char=random.choice(CHARACTERS); user["harem"].append(char); user["claims"]+=1; save_user(user)
-        embed=discord.Embed(title=f"Lu beli roll! Dapet {char['name']}", description=f"{char['series']} | -100 💎", color=0x9b59b6)
-        embed.set_image(url=char["img"]); await ctx.send(embed=embed)
+        char=weighted_pick(CHARACTERS); user["harem"].append(char); user["claims"]+=1; save_user(user)
+        embed=discord.Embed(title=f"Lu beli roll! Dapet {char['name']}", description=f"{char['series']} {char['rarity']} | -100 💎", color=0x9b59b6)
+        embed.set_image(url=get_img(char)); await ctx.send(embed=embed)
     elif "marry" in item.lower():
         await ctx.send("Buat nikah pake `P!marry [nama]` aja! Butuh 500 💎!")
     else: await ctx.send("Item ga ada! Cek `P!shop`!")
@@ -497,7 +513,7 @@ async def info(ctx, *, name: str = None):
     for c in CHARACTERS:
         if name.lower() in c["name"].lower():
             embed=discord.Embed(title=c["name"], description=f"Series: {c['series']}\nType: {c['type']}\nGender: {c['gender']}\nRarity: {c['rarity']}\nDesc: {c.get('desc','')}", color=0x9b59b6)
-            embed.set_image(url=c["img"]); await ctx.send(embed=embed); return
+            embed.set_image(url=get_img(c)); await ctx.send(embed=embed); return
     await ctx.send(f"Ga ketemu {name}!")
 
 @bot.command(name="list")
@@ -511,8 +527,9 @@ async def list_chars(ctx):
 
 @bot.command(name="help", aliases=["h","commands"])
 async def help_cmd(ctx):
-    await ctx.send("""**🎭 PERSONAE - MUDAE VERSI PERSONA V2 DATABASE! 🎭**
+    await ctx.send("""**🎭 PERSONAE - MUDAE VERSI PERSONA V3! 🎭**
 **GACHA:** `P!roll` - Roll random | `P!roll human` / `persona` / `p1` / `p2` / `p3` / `p4` / `p5` / `waifu` / `husbando` | `P!tu` | `P!rolls`
+**RNG:** ⭐⭐ 40% | ⭐⭐⭐ 30% | ⭐⭐⭐⭐ 20% | ⭐⭐⭐⭐⭐ 10% LANGKA!
 **KOLEKSI:** `P!harem` | `P!profile` | `P!bio [teks]` | `P!first` / `P!last` | `P!random` | `P!like` | `P!likeall [series]` | `P!dislike [nama]` | `P!wishlist` / `P!wish [nama]` | `P!divorce [nama]` | `P!marry [nama]` | `P!rename [lama] | [baru]` | `P!poke [nama]` | `P!info [nama]` | `P!search [nama]` | `P!series [nama]` | `P!list`
 **SOSIAL:** `P!give @temen [nama]` | `P!trade @temen [punya lu] | [punya dia]` | `P!gift @temen [jumlah]`
 **EKONOMI:** `P!kakera` | `P!daily` / `P!dk` | `P!vote` | `P!shop` / `P!buy roll` | `P!top`
