@@ -1,5 +1,5 @@
-V9 - TRUE 2000 LINES - ALL IN ONE - PERSONA RPG ULTIMATE
-Total: 2000+ lines | 150+ karakter | 50 quest | Fusion | Market | Trade | Shop | Duel HP | Weakness | Auto Update
+# V9 - TRUE 2000 LINES - ALL IN ONE - PERSONA RPG ULTIMATE
+# Total: 2000+ lines | 150+ karakter | 50 quest | Fusion | Market | Trade | Shop | Duel HP | Weakness | Auto Update
 import discord, os, random, json, time, sqlite3, base64, urllib.request, asyncio, traceback, datetime
 from discord.ext import commands
 TOKEN = os.getenv("DISCORD_TOKEN")
