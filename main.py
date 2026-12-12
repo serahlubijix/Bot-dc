@@ -1794,4 +1794,249 @@ async def ping_cmd(ctx):
         await ctx.send(f"🏓 Pong! {round(bot.latency*1000)}ms | V9 TRUE 2000 LINES READY!")
     except:
         pass
+        # ========== V11 - OWNER GOD MODE + FAKE PROFILE + TITLE + ACHIEVEMENT ==========
+# Paste ini di ATAS, setelah import! Atau timpa bagian yang sama di V9!
+
+# --- 1. LEVEL CAP 100 ---
+MAX_LEVEL = 100
+def exp_needed(level):
+    if level >= MAX_LEVEL:
+        return 999999999  # Udah mentok, ga bisa naik lagi!
+    return 50 + (level * 50) + (level**2 * 5)
+
+# --- 2. ACHIEVEMENT + TITLE - 50 ACHIEVEMENT! ---
+ACHIEVEMENTS = [
+    # CATCH
+    {"id":"a_first","title":"👶 Pemula","desc":"Tangkep Persona pertama!","check":"catches","need":1},
+    {"id":"a_catch5","title":"🎯 Pemburu","desc":"Tangkep 5 Persona!","check":"catches","need":5},
+    {"id":"a_catch10","title":"🏹 Pemburu Elite","desc":"Tangkep 10 Persona!","check":"catches","need":10},
+    {"id":"a_catch20","title":"🦁 Master Pemburu","desc":"Tangkep 20 Persona!","check":"catches","need":20},
+    {"id":"a_catch30","title":"🐉 Legenda Pemburu","desc":"Tangkep 30 Persona!","check":"catches","need":30},
+    {"id":"a_catch50","title":"👑 Raja Pemburu","desc":"Tangkep 50 Persona!","check":"catches","need":50},
+    {"id":"a_catch80","title":"🌌 Dewa Pemburu","desc":"Tangkep 80 Persona (SEMUA)!","check":"catches","need":80},
+    # DUEL
+    {"id":"a_duel1","title":"⚔️ Petarung","desc":"Menang 1 Duel!","check":"wins","need":1},
+    {"id":"a_duel5","title":"⚔️ Gladiator","desc":"Menang 5 Duel!","check":"wins","need":5},
+    {"id":"a_duel10","title":"🛡️ Ksatria","desc":"Menang 10 Duel!","check":"wins","need":10},
+    {"id":"a_duel20","title":"👑 Raja Duel","desc":"Menang 20 Duel!","check":"wins","need":20},
+    {"id":"a_duel50","title":"🌌 Dewa Duel","desc":"Menang 50 Duel!","check":"wins","need":50},
+    {"id":"a_duel_lose10","title":"💀 Pantang Menyerah","desc":"Kalah 10 Duel tapi tetep main!","check":"losses","need":10},
+    # LEVEL
+    {"id":"a_lv10","title":"⭐ Rising Star","desc":"Persona lu Level 10!","check":"max_level","need":10},
+    {"id":"a_lv30","title":"🌟 Bintang","desc":"Persona lu Level 30!","check":"max_level","need":30},
+    {"id":"a_lv50","title":"💫 Superstar","desc":"Persona lu Level 50!","check":"max_level","need":50},
+    {"id":"a_lv80","title":"🔥 Legenda Hidup","desc":"Persona lu Level 80!","check":"max_level","need":80},
+    {"id":"a_lv100","title":"👑 MAX LEVEL!","desc":"Persona lu Level 100! MENTOK!","check":"max_level","need":100},
+    # FUSION / TRADE / MARKET
+    {"id":"a_fusion1","title":"🧪 Alchemist","desc":"Fusion 1x!","check":"fusion","need":1},
+    {"id":"a_fusion5","title":"🧬 Master Fusion","desc":"Fusion 5x!","check":"fusion","need":5},
+    {"id":"a_fusion10","title":"🌌 Dewa Fusion","desc":"Fusion 10x!","check":"fusion","need":10},
+    {"id":"a_trade1","title":"🤝 Pedagang","desc":"Trade 1x!","check":"trade_count","need":1},
+    {"id":"a_trade5","title":"💼 Sultan Trade","desc":"Trade 5x!","check":"trade_count","need":5},
+    {"id":"a_trade10","title":"🏦 Raja Pasar","desc":"Trade 10x!","check":"trade_count","need":10},
+    # COINS
+    {"id":"a_coin1000","title":"🪙 Kaya","desc":"Punya 1000 coins!","check":"balance","need":1000},
+    {"id":"a_coin5000","title":"💰 Sultan","desc":"Punya 5000 coins!","check":"balance","need":5000},
+    {"id":"a_coin10000","title":"🤑 Crazy Rich","desc":"Punya 10000 coins!","check":"balance","need":10000},
+    {"id":"a_coin50000","title":"🏦 Bank Berjalan","desc":"Punya 50000 coins!","check":"balance","need":50000},
+    {"id":"a_coin100000","title":"🌌 Dewa Ekonomi","desc":"Punya 100000 coins!","check":"balance","need":100000},
+    # SHINY / RARITY
+    {"id":"a_shiny1","title":"✨ Shiny Hunter","desc":"Tangkep 1 Shiny!","check":"shiny","need":1},
+    {"id":"a_shiny3","title":"🌈 Master Shiny","desc":"Tangkep 3 Shiny!","check":"shiny","need":3},
+    {"id":"a_shiny5","title":"💎 Dewa Shiny","desc":"Tangkep 5 Shiny!","check":"shiny","need":5},
+    {"id":"a_mythical1","title":"🐲 Pemburu Mythical","desc":"Tangkep 1 Mythical!","check":"mythical","need":1},
+    {"id":"a_mythical5","title":"👑 Raja Mythical","desc":"Tangkep 5 Mythical!","check":"mythical","need":5},
+    {"id":"a_mythical10","title":"🌌 Dewa Mythical","desc":"Tangkep 10 Mythical!","check":"mythical","need":10},
+    {"id":"a_legendary5","title":"🦄 Kolektor Legendary","desc":"Tangkep 5 Legendary!","check":"legendary","need":5},
+    # REGION
+    {"id":"a_tokyo","title":"🗼 Penguasa Tokyo","desc":"Tangkep 5 dari Tokyo!","check":"region_Tokyo","need":5},
+    {"id":"a_inaba","title":"🌾 Penguasa Inaba","desc":"Tangkep 5 dari Inaba!","check":"region_Inaba","need":5},
+    {"id":"a_tatsumi","title":"🏝️ Penguasa Tatsumi","desc":"Tangkep 5 dari Tatsumi!","check":"region_Tatsumi","need":5},
+    {"id":"a_velvet","title":"🎭 Master Velvet","desc":"Tangkep 5 dari Velvet Room!","check":"region_Velvet","need":5},
+    {"id":"a_allregion","title":"🌍 Penjelajah Dunia","desc":"Tangkep dari semua region!","check":"all_region","need":6},
+    # QUEST
+    {"id":"a_quest1","title":"📜 Pemburu Quest","desc":"Selesaikan 1 Quest!","check":"quest_done","need":1},
+    {"id":"a_quest5","title":"📚 Master Quest","desc":"Selesaikan 5 Quest!","check":"quest_done","need":5},
+    {"id":"a_quest10","title":"👑 Raja Quest","desc":"Selesaikan 10 Quest!","check":"quest_done","need":10},
+    {"id":"a_quest20","title":"🌌 Dewa Quest","desc":"Selesaikan 20 Quest!","check":"quest_done","need":20},
+    {"id":"a_quest30","title":"🏆 Legenda Quest","desc":"Selesaikan 30 Quest!","check":"quest_done","need":30},
+    # SPESIAL
+    {"id":"a_joker","title":"🃏 Joker's Friend","desc":"Tangkep Joker!","check":"has_joker","need":1},
+    {"id":"a_arsene","title":"🎩 Arsene's Master","desc":"Tangkep Arsene!","check":"has_arsene","need":1},
+    {"id":"a_nyx","title":"🌑 Pembunuh Dewi","desc":"Tangkep Nyx!","check":"has_nyx","need":1},
+    {"id":"a_owner","title":"👑 THE OWNER","desc":"Kamu adalah Owner!","check":"is_owner","need":1},
+]
+
+def get_user_stats(u):
+    # Hitung stats buat cek achievement
+    col = u.get("collection", [])
+    return {
+        "catches": u.get("total_catches", 0),
+        "wins": u.get("wins", 0),
+        "losses": u.get("losses", 0),
+        "fusion": u.get("fusion", 0),
+        "trade_count": u.get("trade_count", 0),
+        "balance": u.get("balance", 0),
+        "max_level": max([c.get("level",1) for c in col], default=1),
+        "shiny": len([c for c in col if c.get("shiny")]),
+        "mythical": len([c for c in col if c.get("rarity")=="Mythical"]),
+        "legendary": len([c for c in col if c.get("rarity")=="Legendary"]),
+        "region_Tokyo": len([c for c in col if "Tokyo" in c.get("region","")]),
+        "region_Inaba": len([c for c in col if "Inaba" in c.get("region","")]),
+        "region_Tatsumi": len([c for c in col if "Tatsumi" in c.get("region","")]),
+        "region_Velvet": len([c for c in col if "Velvet" in c.get("region","")]),
+        "all_region": len(set([c.get("region","") for c in col])),
+        "quest_done": len([k for k,v in u.get("qp",{}).items() if v>=1]),
+        "has_joker": 1 if any(c["name"]=="Joker" for c in col) else 0,
+        "has_arsene": 1 if any(c["name"]=="Arsene" for c in col) else 0,
+        "has_nyx": 1 if any(c["name"]=="Nyx" for c in col) else 0,
+        "is_owner": 1 if str(u["id"])==str(OWNER_ID) else 0,
+    }
+
+def check_achievements(u):
+    # Return list title baru yang ke-unlock!
+    if "titles" not in u: u["titles"] = []
+    if "equipped_title" not in u: u["equipped_title"] = "👶 Newbie"
+    stats = get_user_stats(u)
+    baru = []
+    for a in ACHIEVEMENTS:
+        if a["title"] in u["titles"]: continue
+        if stats.get(a["check"], 0) >= a["need"]:
+            u["titles"].append(a["title"])
+            baru.append(a)
+    return baru
+
+# --- 3. OWNER GOD MODE - Auto kasih semua karakter Lv 100! ---
+def give_owner_god_mode(u):
+    if str(u["id"]) != str(OWNER_ID):
+        return False
+    # Kalo owner udah punya semua, skip!
+    if len(u["collection"]) >= len(CHARACTERS):
+        # Pastiin semua Lv 100!
+        changed = False
+        for c in u["collection"]:
+            if c["level"] < 100:
+                c["level"] = 100; c["exp"] = 0; c["hp"] = c["max_hp"] = 999; c["iv"] = 100; changed = True
+        if changed: save(u)
+        return changed
+    # Kasih semua karakter!
+    u["collection"] = []
+    for base in CHARACTERS:
+        ch = gen_char(base)
+        ch["level"] = 100
+        ch["exp"] = 0
+        ch["iv"] = 100
+        ch["hp"] = ch["max_hp"] = 999
+        ch["shiny"] = False
+        u["collection"].append(ch)
+    u["balance"] = max(u["balance"], 999999)
+    if "titles" not in u: u["titles"] = []
+    if "👑 THE OWNER" not in u["titles"]:
+        u["titles"].append("👑 THE OWNER")
+    u["equipped_title"] = "👑 THE OWNER"
+    u["selected"] = u["collection"][0]["id"] if u["collection"] else -1
+    save(u)
+    return True
+
+# --- 4. PROFILE BARU - BISA CEK ORANG + FAKE PROFILE BUAT OWNER! ---
+@bot.command(name="profile", aliases=["pf","p"])
+async def profile(ctx, member: discord.Member = None):
+    try:
+        t = member or ctx.author
+        u = get_user(t.id)
+        # OWNER GOD MODE - Pastiin owner selalu dewa!
+        if str(t.id) == str(OWNER_ID):
+            give_owner_god_mode(u)
+            u = get_user(t.id)
+            check_achievements(u); save(u)
+        # 🎭 FAKE PROFILE TROLL! Kalo orang lain liat profile owner, kasih yang CUPU!
+        if str(t.id) == str(OWNER_ID) and ctx.author.id != OWNER_ID:
+            e = discord.Embed(title=f"👤 Profil {t.display_name}", description="**😂 Cupu banget!**", color=0x95a5a6)
+            e.set_thumbnail(url=t.display_avatar.url)
+            e.add_field(name="🏷️ Title", value="👶 Noob", inline=False)
+            e.add_field(name="🪙 Balance", value="10 coins", inline=True)
+            e.add_field(name="📦 Persona", value="1", inline=True)
+            e.add_field(name="🏆 Duel", value="0 Win / 999 Lose", inline=True)
+            e.add_field(name="⭐ Selected", value="Jack Frost Lv.1 • HP 10/50 • Cupu!", inline=False)
+            e.set_image(url="https://upload.wikimedia.org/wikipedia/en/3/3b/Persona_5_cover_art.jpg")
+            e.set_footer(text="Wkwkwk cupu! • P!profile buat liat profil lu!")
+            await ctx.send(embed=e)
+            return
+        # PROFILE ASLI - Kalo lu sendiri / bukan owner!
+        baru = check_achievements(u)
+        if baru: save(u)
+        title = u.get("equipped_title", "👶 Newbie")
+        titles_txt = ", ".join(u.get("titles", [])) or "Belum ada"
+        e = discord.Embed(title=f"👤 Profil {t.display_name}", description=f"🏷️ **Title:** {title}\n\n*Ketik `P!titles` buat liat semua title lu!*", color=0x9b59b6)
+        e.set_thumbnail(url=t.display_avatar.url)
+        e.add_field(name="🪙 Balance", value=f"{u['balance']} coins", inline=True)
+        e.add_field(name="📦 Persona", value=f"{len(u['collection'])}", inline=True)
+        e.add_field(name="🏆 Duel", value=f"{u['wins']} Win / {u['losses']} Lose", inline=True)
+        e.add_field(name="🔥 Fusion", value=f"{u['fusion']}x", inline=True)
+        e.add_field(name="🔄 Trade", value=f"{u['trade_count']}x", inline=True)
+        e.add_field(name="🎯 Catches", value=f"{u['total_catches']}x", inline=True)
+        e.add_field(name="🏆 Achievements", value=f"{len(u.get('titles',[]))}/50", inline=False)
+        e.add_field(name="🎒 Items", value=", ".join([f"{k} x{v}" for k,v in u.get("items",{}).items()]) or "Ga ada", inline=False)
+        if u["collection"]:
+            sel = next((c for c in u["collection"] if c["id"]==u["selected"]), u["collection"][-1])
+            e.set_image(url=sel["img"])
+            e.add_field(name="⭐ Selected", value=f"{sel['full']} Lv.{sel['level']} • HP {sel.get('hp',50)}/{sel.get('max_hp',50)} • {'🔥 MAX!' if sel['level']>=100 else ''}", inline=False)
+        e.set_footer(text="Persona RPG V11 • P!titles buat ganti title!")
+        await ctx.send(embed=e)
+        # Kasih tau kalo dapet achievement baru!
+        for a in baru:
+            e2 = discord.Embed(title="🏆 ACHIEVEMENT BARU!", description=f"**{a['title']}**\n{a['desc']}\n\nTitle baru bisa dipake! Ketik `P!title equip {a['title']}`!", color=0xf1c40f)
+            await ctx.send(embed=e2)
+    except Exception as ex:
+        log(f"PROFILE ERR: {ex}"); await ctx.send("❌ Gagal load profile!")
+
+# --- 5. COMMAND TITLE! ---
+@bot.command(name="titles", aliases=["title","titles_list"])
+async def titles_cmd(ctx, action: str = None, *, title_name: str = None):
+    try:
+        u = get_user(ctx.author.id)
+        if str(ctx.author.id) == str(OWNER_ID):
+            give_owner_god_mode(u); u = get_user(ctx.author.id)
+        check_achievements(u); save(u)
+        if not action or action.lower()=="list":
+            e = discord.Embed(title=f"🏆 Titles {ctx.author.display_name} ({len(u.get('titles',[]))}/50)", description=f"**Dipake sekarang:** {u.get('equipped_title','👶 Newbie')}\n\n**Cara pake:** `P!title equip 👑 THE OWNER`\n**Cara liat:** `P!titles`", color=0xf1c40f)
+            txt = "\n".join([f"• {t}" for t in u.get("titles", [])]) or "Belum ada title! Tangkep Persona dulu!"
+            e.add_field(name="📜 Title yang lu punya:", value=txt[:1000], inline=False)
+            e.add_field(name="🔒 Title yang belum kebuka:", value=f"{50 - len(u.get('titles',[]))} lagi! Kerjain achievement biar kebuka!", inline=False)
+            await ctx.send(embed=e); return
+        if action.lower()=="equip":
+            if not title_name: await ctx.send("`P!title equip 👑 THE OWNER`"); return
+            # Cari title yang mirip!
+            found = None
+            for t in u.get("titles", []):
+                if title_name.lower() in t.lower(): found = t; break
+            if not found:
+                await ctx.send(f"❌ Lu belum punya title `{title_name}`!\nKetik `P!titles` buat liat yang lu punya!"); return
+            u["equipped_title"] = found; save(u)
+            e = discord.Embed(title="✅ Title Diganti!", description=f"Sekarang title lu: **{found}**\n\nCek di `P!profile`!", color=0x2ecc71)
+            await ctx.send(embed=e)
+    except Exception as ex:
+        await ctx.send(f"ERR title: {ex}")
+
+@bot.command(name="achievements", aliases=["ach","achieve"])
+async def ach_cmd(ctx):
+    try:
+        u = get_user(ctx.author.id)
+        check_achievements(u); save(u)
+        stats = get_user_stats(u)
+        e = discord.Embed(title=f"🏆 Achievements {ctx.author.display_name} ({len(u.get('titles',[]))}/50)", description="Selesaikan misi buat dapet title keren!", color=0xf1c40f)
+        for a in ACHIEVEMENTS[:15]:
+            done = "✅" if a["title"] in u.get("titles",[]) else "🔒"
+            prog = stats.get(a["check"],0)
+            e.add_field(name=f"{done} {a['title']}", value=f"{a['desc']}\nProgress: {prog}/{a['need']}", inline=False)
+        e.set_footer(text="Ketik P!titles buat liat title lu! • Total 50 achievement!")
+        await ctx.send(embed=e)
+    except Exception as ex:
+        await ctx.send(f"ERR: {ex}")
+
+# --- 6. FIX LEVELING BIAR MENTOK 100! ---
+# Di on_message lu, ganti bagian leveling jadi gini (biar ga lewat 100):
+# while sel["exp"] >= exp_needed(sel["level"]) and sel["level"] < 100:
+#     sel["exp"] -= exp_needed(sel["level"]); sel["level"] += 1
+# if sel["level"] >= 100: sel["level"] = 100; sel["exp"] = 0
 bot.run(TOKEN)
