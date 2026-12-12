@@ -20,6 +20,12 @@ def get_db():
         c.execute("""CREATE TABLE IF NOT EXISTS users (user_id TEXT PRIMARY KEY, collection TEXT, balance INTEGER DEFAULT 1000, incense_until REAL DEFAULT 0, duel_wins INTEGER DEFAULT 0, duel_losses INTEGER DEFAULT 0, last_daily REAL DEFAULT 0, selected_id INTEGER DEFAULT -1, quests TEXT, quest_progress TEXT, items TEXT, fusion_count INTEGER DEFAULT 0, trade_count INTEGER DEFAULT 0, total_catches INTEGER DEFAULT 0, total_duels INTEGER DEFAULT 0)""")
         c.execute("""CREATE TABLE IF NOT EXISTS spawns (channel_id TEXT PRIMARY KEY, char_json TEXT, spawned_at REAL)""")
         c.execute("""CREATE TABLE IF NOT EXISTS market (listing_id INTEGER PRIMARY KEY AUTOINCREMENT, seller_id TEXT, char_json TEXT, price INTEGER, created_at REAL)""")
+                try:
+            c.execute("ALTER TABLE users ADD COLUMN titles TEXT DEFAULT '[]'")
+        except: pass
+        try:
+            c.execute("ALTER TABLE users ADD COLUMN equipped_title TEXT DEFAULT '👶 Newbie'")
+        except: pass
         c.commit(); return c
     except Exception as e:
         log(f"DB ERROR: {e}"); raise
